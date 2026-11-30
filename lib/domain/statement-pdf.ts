@@ -159,7 +159,9 @@ export function parseHdfc(all: PdfItem[]): ParsedStatement {
   const items = [...all].sort(byPageThenTop);
   const cols = header(items, { w: 'Withdrawal Amt.', d: 'Deposit Amt.', b: 'Closing Balance' });
   const accNo = items.find((i) => /^:\s*\d{10,}$/.test(i.s) && items.some((h) => h.s === 'Account No' && Math.abs(h.y - i.y) < 3 && h.page === i.page));
-  const heads = items.filter((i) => i.x < 45 && /^\d{2}\/\d{2}\/\d{2}$/.test(i.s) && items.some((h) => h.page === i.page && h.s === 'Date' && h.y > i.y));
+  // a continuation page does not always repeat the column headings, so every page after the first heading counts too
+  const firstHeadPage = Math.min(...items.filter((i) => i.s === 'Date').map((i) => i.page));
+  const heads = items.filter((i) => i.x < 45 && /^\d{2}\/\d{2}\/\d{2}$/.test(i.s) && (i.page > firstHeadPage || items.some((h) => h.page === i.page && h.s === 'Date' && h.y > i.y)));
   if (!heads.length) throw new StatementError('Could not find the transactions in this HDFC Bank statement.');
 
   // the summary block: Opening Balance, Dr Count, Cr Count, Debits, Credits, Closing Bal, with the numbers on the line below

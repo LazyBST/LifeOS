@@ -61,6 +61,15 @@ describe('HDFC Bank PDF', () => {
     expect(r.rows[0]).toMatchObject({ date: '2026-10-30', direction: 'credit', amount: 5000, name: 'Deel Eor Private Limited', ref: 'HSBCN30302124091' });
     expect(r.rows[1]).toMatchObject({ date: '2026-11-03', direction: 'debit', amount: 1200, name: 'Bhupathi Anusha', ref: '0000926580140681' });
   });
+  it('reads rows on a later page that has no column headings of its own', () => {
+    const page1 = hdfc('1,500.00').filter((i) => !/^(STATEMENT SUMMARY|Opening Balance)/.test(i.s) && i.y !== 271);
+    const page2 = [it_(2, 34, 62, 780, '05/11/26'), it_(2, 72, 128, 780, 'UPI-SWIGGY'), it_(2, 68, 193, 763, 'swiggy@axl-UTIB0'), it_(2, 289, 353, 780, '0000000000000009'), right(2, 470, 780, '300.00'), right(2, 627, 780, '4,500.00'),
+      it_(2, 68, 198, 292, 'STATEMENT SUMMARY :-'), it_(2, 132, 191, 282, 'Opening Balance'),
+      it_(2, 144, 180, 271, '1,000.00'), it_(2, 304, 308, 271, '2'), it_(2, 375, 379, 271, '1'), it_(2, 418, 454, 271, '1,500.00'), it_(2, 496, 532, 271, '5,000.00'), it_(2, 574, 610, 271, '4,500.00')];
+    const r = parseHdfc([...page1, ...page2]);
+    expect(r.rows).toHaveLength(3);
+    expect(r.rows[2]).toMatchObject({ date: '2026-11-05', direction: 'debit', amount: 300 });
+  });
   it('refuses lines that do not match the summary totals', () => {
     expect(() => parseHdfc(hdfc('1,300.00'))).toThrow(/totals/);
   });
