@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -64,6 +64,25 @@ export function AddTransactionForm({ categories, accounts, labels = [], onSaved 
   const [stDate, setStDate] = useState(today);
 
   const [saving, setSaving] = useState(false);
+
+  // the Settle buttons in the wallet fill this form in and bring it into view
+  const [tab, setTab] = useState('expense');
+  const box = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<{ direction: 'received' | 'paid'; amount: number; counterparty: string; handled: boolean }>).detail;
+      if (!d) return;
+      d.handled = true;
+      setTab('settle');
+      setStDirection(d.direction);
+      setStAmount(String(Math.round(d.amount * 100) / 100));
+      setStCounterparty(d.counterparty);
+      setStDate(istDate());
+      requestAnimationFrame(() => box.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+    };
+    window.addEventListener('lifeos:settle:prefill', on);
+    return () => window.removeEventListener('lifeos:settle:prefill', on);
+  }, []);
 
   function splitHelper() {
     const amount = Number(exAmount);
@@ -184,8 +203,8 @@ export function AddTransactionForm({ categories, accounts, labels = [], onSaved 
   }
 
   return (
-    <div>
-      <Tabs defaultValue="expense">
+    <div ref={box}>
+      <Tabs value={tab} onValueChange={(v) => setTab(String(v))}>
         <TabsList>
           <TabsTrigger value="expense">Expense</TabsTrigger>
           <TabsTrigger value="income">Income</TabsTrigger>

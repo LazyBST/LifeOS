@@ -5,15 +5,16 @@ import type { OwedByLabel } from '@/lib/types/db';
 import { formatINR } from '@/lib/format';
 
 
-/** Opens the chat panel with a prefilled message. The chat panel may not
- *  listen for the prefill event yet (another worker owns that); either way
- *  it must still open without throwing. */
-function openChatWithPrefill(text: string) {
+/** Fills in the Settle form on the page and scrolls to it. When there is no form on the page, falls back to the chat. */
+function settle(detail: { direction: 'received' | 'paid'; amount: number; counterparty: string }, chatText: string) {
   try {
+    const e = new CustomEvent('lifeos:settle:prefill', { detail: { ...detail, handled: false } });
+    window.dispatchEvent(e);
+    if ((e.detail as { handled: boolean }).handled) return;
     window.dispatchEvent(new CustomEvent('lifeos:chat:open'));
-    window.dispatchEvent(new CustomEvent('lifeos:chat:prefill', { detail: { text } }));
+    window.dispatchEvent(new CustomEvent('lifeos:chat:prefill', { detail: { text: chatText } }));
   } catch {
-    // no-op: chat panel not mounted or event unsupported
+    // no-op: event unsupported
   }
 }
 
@@ -49,10 +50,9 @@ export function OwedList({ owed }: OwedListProps) {
               size="sm"
               className="h-11 shrink-0 sm:h-7"
               onClick={() =>
-                openChatWithPrefill(
-                  positive
-                    ? `${row.label} paid me back ${formatINR(amount)} on `
-                    : `I paid ${row.label} ${formatINR(amount)}`,
+                settle(
+                  { direction: positive ? 'received' : 'paid', amount, counterparty: row.label },
+                  positive ? `${row.label} paid me back ${formatINR(amount)} on ` : `I paid ${row.label} ${formatINR(amount)}`,
                 )
               }
             >
