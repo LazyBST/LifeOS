@@ -7,6 +7,7 @@ import { admin } from '@/lib/supabase/admin';
 import { addDays, istDate, istInstant, istParts } from '@/lib/time';
 import { updateTask } from '@/lib/domain/tasks';
 import { updatePrimaryEvent } from '@/lib/google/events';
+import { habitDayTimes, habitStatuses, setHabitDayTime } from '@/lib/domain/habits';
 import { rowToInput, type CacheRow } from '@/lib/google/events-math';
 import type { Task } from '@/lib/types/db';
 
@@ -64,12 +65,14 @@ const scheduleRange: ToolDef<typeof rangeSchema> = {
 const shiftSchema = z.object({
   date: DATE.describe('the day to move, YYYY-MM-DD (India time)'),
   after: HHMM.optional().describe('only things starting at or after this time move; default is the whole day'),
+  to: HHMM.optional().describe('only things starting before this time move; default is the rest of the day'),
+  kinds: z.array(z.enum(['task', 'event', 'habit'])).optional().describe('which kinds to move; default tasks and events. Add habit to move habit times too.'),
   minutes: z.number().int().min(-720).max(720).refine((n) => n !== 0, 'minutes cannot be 0').describe('how far to move: +120 is two hours later, -30 is half an hour earlier'),
   skip: z.array(z.string()).optional().describe('ids (from the preview) to leave where they are'),
   apply: z.boolean().optional().describe('false or missing = only preview. Set true only after the user has agreed to the preview.'),
 });
 
-type Moved = { id: string; kind: 'task' | 'event'; title: string; from: string; to: string };
+type Moved = { id: string; kind: 'task' | 'event' | 'habit'; title: string; from: string; to: string };
 
 const scheduleShift: ToolDef<typeof shiftSchema> = {
   name: 'schedule_shift',
@@ -82,14 +85,16 @@ const scheduleShift: ToolDef<typeof shiftSchema> = {
   handler: async (input) => {
     const { start: dayStart, end: dayEnd } = bounds(input.date, input.date);
     const from = input.after ? istInstant(input.date, input.after).toISOString() : dayStart;
+    const until = input.to ? istInstant(input.date, input.to).toISOString() : dayEnd;
+    const kinds = new Set(input.kinds ?? ['task', 'event']);
     const skip = new Set(input.skip ?? []);
     const ms = input.minutes * 60_000;
     const [tasks, events] = await Promise.all([
-      admin().from('tasks').select('*').is('deleted_at', null).neq('status', 'done').gte('due_at', from).lt('due_at', dayEnd).order('due_at'),
-      admin().from('calendar_events').select('*').eq('all_day', false).gte('starts_at', from).lt('starts_at', dayEnd).order('starts_at'),
+      admin().from('tasks').select('*').is('deleted_at', null).neq('status', 'done').gte('due_at', from).lt('due_at', until).order('due_at'),
+      admin().from('calendar_events').select('*').eq('all_day', false).gte('starts_at', from).lt('starts_at', until).order('starts_at'),
     ]);
-    const taskRows = (tasks.data ?? []) as Task[];
-    const eventRows = (events.data ?? []) as CacheRow[];
+    const taskRows = kinds.has('task') ? ((tasks.data ?? []) as Task[]) : [];
+    const eventRows = kinds.has('event') ? ((events.data ?? []) as CacheRow[]) : [];
 
     const plan: Moved[] = [], leftAlone: { id: string; title: string; why: string }[] = [];
     const toTask: Task[] = [], toEvent: CacheRow[] = [];
@@ -109,6 +114,24 @@ const scheduleShift: ToolDef<typeof shiftSchema> = {
       const dur = e.ends_at ? Math.round((new Date(e.ends_at).getTime() - new Date(e.starts_at).getTime()) / 60_000) : 0;
       if (place(e.google_event_id, 'event', e.summary ?? '(no title)', e.starts_at, dur)) toEvent.push(e);
     }
+    const toHabit: { id: string; name: string; start: string; end: string | null; prev: Record<string, unknown> | null }[] = [];
+    if (kinds.has('habit')) {
+      const [sts, overrides] = await Promise.all([habitStatuses(input.date), habitDayTimes(input.date, input.date)]);
+      const lo = input.after ?? '00:00', hi = input.to ?? '24:00';
+      for (const h of sts) {
+        if (!h.due || h.done || h.skipped || h.missed) continue;
+        const o = overrides.find((x) => x.habit_id === h.id);
+        const st = (o?.start_time ?? h.start_time)?.slice(0, 5);
+        if (!st || st < lo || st >= hi) continue;
+        const en = (o?.end_time ?? h.end_time)?.slice(0, 5) ?? null;
+        const mv = (t: string) => { const m = Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) + input.minutes; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
+        const nextStart = Number(st.slice(0, 2)) * 60 + Number(st.slice(3, 5)) + input.minutes, nextEnd = en ? Number(en.slice(0, 2)) * 60 + Number(en.slice(3, 5)) + input.minutes : nextStart;
+        if (skip.has(h.id)) { leftAlone.push({ id: h.id, title: h.name, why: 'you asked to leave it' }); continue; }
+        if (nextStart < 0 || nextEnd >= 24 * 60) { leftAlone.push({ id: h.id, title: h.name, why: 'would run past midnight' }); continue; }
+        plan.push({ id: h.id, kind: 'habit', title: h.name, from: st, to: mv(st) });
+        toHabit.push({ id: h.id, name: h.name, start: mv(st), end: en ? mv(en) : null, prev: (o as Record<string, unknown> | undefined) ?? null });
+      }
+    }
     plan.sort((a, b) => a.from.localeCompare(b.from));
     const summary = `${plan.length} item(s) on ${input.date}${input.after ? ` from ${input.after}` : ''} ${input.minutes > 0 ? 'later' : 'earlier'} by ${Math.abs(input.minutes)} min`;
 
@@ -116,8 +139,8 @@ const scheduleShift: ToolDef<typeof shiftSchema> = {
       return { message: `Preview only, nothing changed. Would move ${summary}.${leftAlone.length ? ` ${leftAlone.length} would stay put.` : ''}`, data: { preview: true, minutes: input.minutes, move: plan, stay: leftAlone } };
     }
 
-    const before: { tasks: Task[]; events: { id: string; input: ReturnType<typeof rowToInput> }[] } = { tasks: [], events: [] };
-    const after: { tasks: string[]; events: string[] } = { tasks: [], events: [] };
+    const before: { tasks: Task[]; events: { id: string; input: ReturnType<typeof rowToInput> }[]; habits: { habit_id: string; day: string; row: Record<string, unknown> | null }[] } = { tasks: [], events: [], habits: [] };
+    const after: { tasks: string[]; events: string[]; habits: string[] } = { tasks: [], events: [], habits: [] };
     const failed: { id: string; title: string; why: string }[] = [];
     for (const t of toTask) {
       try {
@@ -133,7 +156,13 @@ const scheduleShift: ToolDef<typeof shiftSchema> = {
         before.events.push({ id: ev.google_event_id, input: base }); after.events.push(ev.google_event_id);
       } catch (e) { failed.push({ id: ev.google_event_id, title: ev.summary ?? '(no title)', why: e instanceof Error ? e.message : String(e) }); }
     }
-    const n = after.tasks.length + after.events.length;
+    for (const h of toHabit) {
+      try {
+        await setHabitDayTime(h.id, input.date, h.start, h.end);
+        before.habits.push({ habit_id: h.id, day: input.date, row: h.prev }); after.habits.push(h.id);
+      } catch (e) { failed.push({ id: h.id, title: h.name, why: e instanceof Error ? e.message : String(e) }); }
+    }
+    const n = after.tasks.length + after.events.length + after.habits.length;
     return {
       message: `Moved ${n} item(s) on ${input.date} ${input.minutes > 0 ? 'later' : 'earlier'} by ${Math.abs(input.minutes)} min.${failed.length ? ` ${failed.length} failed.` : ''}${leftAlone.length ? ` ${leftAlone.length} left where they were.` : ''}`,
       data: n > 0 ? { before, after, moved: plan, stay: leftAlone, failed } : { moved: [], stay: leftAlone, failed },

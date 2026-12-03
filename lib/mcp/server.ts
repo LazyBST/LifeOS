@@ -18,8 +18,9 @@ export const MCP_TOOLS = new Set([
   'project_list', 'project_get_full', 'project_pause', 'project_drop', 'project_reopen', 'project_complete', 'project_move', 'project_merge',
   'goal_list', 'goal_get_full', 'goal_complete', 'goal_reopen', 'goal_drop', 'goal_link_habit', 'goal_unlink_habit', 'habit_link', 'habit_unlink',
   'area_list', 'area_create', 'area_update', 'area_overview',
+  'calendar_event_create', 'calendar_event_update', 'schedule_move_item', 'schedule_find_free_time', 'schedule_plan_day',
 ]);
-const READ_ONLY = new Set(['search', 'get', 'get_today', 'task_list', 'habit_status', 'journal_get', 'reminder_list', 'top3_get', 'schedule_range', 'habit_history', 'task_tree', 'project_list', 'project_get_full', 'goal_list', 'goal_get_full', 'area_list', 'area_overview']);
+const READ_ONLY = new Set(['search', 'get', 'get_today', 'task_list', 'habit_status', 'journal_get', 'reminder_list', 'top3_get', 'schedule_range', 'habit_history', 'task_tree', 'project_list', 'project_get_full', 'goal_list', 'goal_get_full', 'area_list', 'area_overview', 'schedule_find_free_time']);
 
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 

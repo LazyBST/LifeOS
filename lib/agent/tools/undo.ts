@@ -9,7 +9,7 @@ import { latestActions, markUndone } from '../audit';
 import { deleteGoal, restoreGoal, updateGoal, type GoalPatch } from '@/lib/domain/goals';
 import { deleteProject, restoreProject, updateProject, type ProjectPatch } from '@/lib/domain/projects';
 import { deleteTask, restoreTask, updateTask, type TaskPatch } from '@/lib/domain/tasks';
-import { updatePrimaryEvent } from '@/lib/google/events';
+import { deletePrimaryEvent, updatePrimaryEvent } from '@/lib/google/events';
 import type { Inverse } from './kit';
 import { setNotes } from '@/lib/domain/notes';
 import { archiveHabit, linkHabit, unlinkHabit, updateHabit, type HabitPatch } from '@/lib/domain/habits';
@@ -74,6 +74,7 @@ async function runInverse(ops: Inverse[]): Promise<number> {
         else await admin().from('habit_day_times').upsert(o.row, { onConflict: 'habit_id,day' });
         break;
       case 'habit_link': if (o.linked) await linkHabit(o.habit_id, o.type, o.entity_id); else await unlinkHabit(o.habit_id, o.type, o.entity_id); break;
+      case 'event_remove': await deletePrimaryEvent(o.id); break;
       case 'event_update': await updatePrimaryEvent(o.id, o.input as Parameters<typeof updatePrimaryEvent>[1]); break;
       case 'row_patch': await admin().from(o.table).update(o.patch).eq('id', o.id); break;
       case 'row_remove': await admin().from(o.table).delete().eq('id', o.id); break;
@@ -219,10 +220,11 @@ async function reverseOne(action: AgentAction): Promise<string> {
       return `Removed ${action.tool === 'expense_add' ? 'expense' : action.tool === 'income_add' ? 'income' : 'settlement'} of ${after.amount}`;
     }
     case 'schedule_shift': {
-      const before = action.before as { tasks: Task[]; events: { id: string; input: Parameters<typeof updatePrimaryEvent>[1] }[] };
+      const before = action.before as { tasks: Task[]; events: { id: string; input: Parameters<typeof updatePrimaryEvent>[1] }[]; habits?: { habit_id: string; day: string; row: Record<string, unknown> | null }[] };
       for (const t of before.tasks) await updateTask(t.id, taskPatch(t));
       for (const e of before.events) await updatePrimaryEvent(e.id, e.input);
-      return `Moved ${before.tasks.length + before.events.length} item(s) back`;
+      await runInverse((before.habits ?? []).map((h) => ({ op: 'habit_day_time' as const, ...h })));
+      return `Moved ${before.tasks.length + before.events.length + (before.habits?.length ?? 0)} item(s) back`;
     }
     default:
       return `Nothing to undo for "${action.tool}"`;
