@@ -9,6 +9,7 @@ import { latestActions, markUndone } from '../audit';
 import { deleteGoal, restoreGoal, updateGoal, type GoalPatch } from '@/lib/domain/goals';
 import { deleteProject, restoreProject, updateProject, type ProjectPatch } from '@/lib/domain/projects';
 import { deleteTask, restoreTask, updateTask, type TaskPatch } from '@/lib/domain/tasks';
+import { updatePrimaryEvent } from '@/lib/google/events';
 import { setNotes } from '@/lib/domain/notes';
 import { archiveHabit, updateHabit, type HabitPatch } from '@/lib/domain/habits';
 import { writeJournal } from '@/lib/domain/journal';
@@ -185,6 +186,12 @@ async function reverseOne(action: AgentAction): Promise<string> {
       const after = action.after as Transaction;
       await deleteTransaction(after.id);
       return `Removed ${action.tool === 'expense_add' ? 'expense' : action.tool === 'income_add' ? 'income' : 'settlement'} of ${after.amount}`;
+    }
+    case 'schedule_shift': {
+      const before = action.before as { tasks: Task[]; events: { id: string; input: Parameters<typeof updatePrimaryEvent>[1] }[] };
+      for (const t of before.tasks) await updateTask(t.id, taskPatch(t));
+      for (const e of before.events) await updatePrimaryEvent(e.id, e.input);
+      return `Moved ${before.tasks.length + before.events.length} item(s) back`;
     }
     default:
       return `Nothing to undo for "${action.tool}"`;

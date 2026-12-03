@@ -15,6 +15,7 @@ const PUBLIC_PATHS = [
   '/auth',
   '/api/cron',
   '/api/notify',
+  '/api/mcp', // guarded by its own secret (MCP_SECRET) in the address
   '/manifest.webmanifest',
   '/sw.js',
   '/icons',
