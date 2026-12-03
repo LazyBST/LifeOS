@@ -7,7 +7,9 @@ import { z } from 'zod';
 import type { ToolDef, ToolOutcome } from '../types';
 import { ToolError } from '../types';
 import { resolveRef, toPendingChoice, askMessage, type RefType } from '../resolver';
+import type { Task } from '@/lib/types/db';
 import { parseDateIST } from '@/lib/time';
+import { admin } from '@/lib/supabase/admin';
 import { areaByName } from '@/lib/domain/areas';
 import {
   createGoal, deleteGoal, getGoal, updateGoal, type GoalPatch,
@@ -488,7 +490,11 @@ const taskUpdate: ToolDef<typeof taskUpdateSchema> = {
   },
 };
 
-const taskCompleteSchema = z.object({ ref: z.string().min(1), completed_at: z.string().optional() });
+const taskCompleteSchema = z.object({
+  ref: z.string().min(1),
+  completed_at: z.string().optional(),
+  complete_parent_if_last: z.boolean().optional().describe('if this was the last open subtask, also complete its parent task'),
+});
 
 const taskComplete: ToolDef<typeof taskCompleteSchema> = {
   name: 'task_complete',
@@ -506,11 +512,23 @@ const taskComplete: ToolDef<typeof taskCompleteSchema> = {
       completedAt = parsed.at ?? `${parsed.date}T00:00:00.000Z`;
     }
     const after = await completeTask(before.id, completedAt);
+    let parentNote = '';
+    let parentBefore: Task | null = null;
+    if (input.complete_parent_if_last && before.parent_task_id) {
+      const { data: open } = await admin().from('tasks').select('id').eq('parent_task_id', before.parent_task_id).is('deleted_at', null).neq('status', 'done').limit(1);
+      if (!open?.length) {
+        parentBefore = await getTaskOrThrow(before.parent_task_id);
+        if (parentBefore.status !== 'done') {
+          const parent = await completeTask(parentBefore.id, completedAt);
+          parentNote = ` That was the last subtask, so "${parent.title}" is done too.`;
+        } else parentBefore = null;
+      }
+    }
     return {
-      message: `Completed "${after.title}".`,
+      message: `Completed "${after.title}".${parentNote}`,
       cards: [{ kind: 'task', title: after.title, href: `/tasks/${after.id}`, badges: ['Done'] }],
       touched: [{ type: 'task', id: after.id, title: after.title }],
-      data: { before, after },
+      data: { before, after: parentBefore ? { ...after, parent_before: parentBefore } : after },
     };
   },
 };

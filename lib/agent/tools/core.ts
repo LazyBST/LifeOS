@@ -124,6 +124,15 @@ const taskListSchema = z.object({
   status: z.enum(['todo', 'doing', 'review', 'done']).optional(),
   priority: z.enum(['P0', 'P1', 'P2', 'P3']).optional(),
   limit: z.number().int().positive().max(100).optional(),
+  tag: z.string().optional().describe('only tasks with this tag'),
+  due_from: z.string().optional().describe('only tasks due on or after this date, YYYY-MM-DD'),
+  due_to: z.string().optional().describe('only tasks due on or before this date, YYYY-MM-DD'),
+  no_project: z.boolean().optional().describe('only tasks that belong to no project'),
+  no_goal: z.boolean().optional().describe('only tasks that belong to no goal'),
+  parent_task_ref: z.string().optional().describe('only the subtasks of this task (id or name)'),
+  q: z.string().optional().describe('only tasks whose title contains this text'),
+  sort: z.enum(['sort_order', 'due_date', 'priority', 'title', 'updated_at']).optional().describe('order of the results; default the app order'),
+  offset: z.number().int().min(0).optional().describe('how many to skip, to read the next page'),
 });
 
 function taskCard(t: { id: string; title: string; status: TaskStatus; due_date: string | null; priority: Priority }): ToolResultCard {
@@ -185,11 +194,35 @@ const taskList: ToolDef<typeof taskListSchema> = {
     filters.area_id = area_id;
     if (input.status) filters.status = [input.status];
     if (input.priority) filters.priority = [input.priority];
-    filters.limit = input.limit ?? 20;
+    if (input.tag) filters.tag = input.tag;
+    if (input.q) filters.q = input.q;
+    if (input.due_from || input.due_to) {
+      filters.due = 'custom';
+      filters.due_from = input.due_from ?? null;
+      filters.due_to = input.due_to ?? null;
+    }
+    if (input.parent_task_ref) {
+      const res = await resolveRef(input.parent_task_ref, { types: ['task'], ctx });
+      if (res.kind === 'none') return { message: `No task matching "${input.parent_task_ref}".` };
+      if (res.kind === 'ask') return { message: `Which task — ${res.options.map((o) => o.title).join(', ')}?` };
+      filters.parent_task_id = res.pick.id;
+    }
+    const limit = input.limit ?? 20, offset = input.offset ?? 0;
+    filters.limit = 500;
 
-    const tasks = await listTasks(filters);
+    let tasks = await listTasks(filters);
+    if (input.no_project) tasks = tasks.filter((t) => !t.project_id);
+    if (input.no_goal) tasks = tasks.filter((t) => !t.goal_id);
+    if (input.sort && input.sort !== 'sort_order') {
+      const key = input.sort;
+      const rankP: Record<string, number> = { P0: 0, P1: 1, P2: 2, P3: 3 };
+      tasks = [...tasks].sort((a, b) => key === 'priority' ? rankP[a.priority] - rankP[b.priority] : key === 'updated_at' ? String(b.updated_at).localeCompare(String(a.updated_at)) : String(a[key] ?? '9999').localeCompare(String(b[key] ?? '9999')));
+    }
+    const total = tasks.length;
+    tasks = tasks.slice(offset, offset + limit);
+    const more = offset + limit < total ? ` ${total - offset - limit} more; ask again with offset ${offset + limit}.` : '';
     return {
-      message: tasks.length ? `${tasks.length} task(s).` : 'Nothing found.',
+      message: tasks.length ? `${tasks.length} of ${total} task(s).${more}` : 'Nothing found.',
       cards: tasks.map(taskCard),
       data: tasks,
     };

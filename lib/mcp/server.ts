@@ -14,8 +14,9 @@ export const MCP_TOOLS = new Set([
   'reminder_create', 'reminder_list', 'reminder_cancel', 'top3_get', 'top3_set', 'top3_toggle',
   'schedule_range', 'schedule_shift', 'undo_last',
   'habit_skip', 'habit_miss', 'habit_bulk_update', 'habit_reschedule_instance', 'habit_unarchive', 'habit_history',
+  'task_move', 'task_schedule', 'task_bulk_update', 'task_bulk_complete', 'task_reorder', 'task_tree', 'task_duplicate', 'task_add_note',
 ]);
-const READ_ONLY = new Set(['search', 'get', 'get_today', 'task_list', 'habit_status', 'journal_get', 'reminder_list', 'top3_get', 'schedule_range', 'habit_history']);
+const READ_ONLY = new Set(['search', 'get', 'get_today', 'task_list', 'habit_status', 'journal_get', 'reminder_list', 'top3_get', 'schedule_range', 'habit_history', 'task_tree']);
 
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 

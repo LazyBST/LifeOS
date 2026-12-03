@@ -32,7 +32,7 @@ export const inverse = (ops: Inverse[]) => ({ inverse: ops });
 type Pick = { id: string; title: string; path?: string };
 
 /** Resolve a reference to one entity, or stop with a short question listing the candidates (with ids). */
-export async function pick(type: RefType, ref: string, ctx: ToolContext, label = type): Promise<{ id: string; title: string; path?: string } | { stop: ToolOutcome }> {
+export async function pick(type: RefType, ref: string, ctx: ToolContext, label: string = type): Promise<{ id: string; title: string; path?: string } | { stop: ToolOutcome }> {
   const res = await resolveRef(ref, { types: [type], ctx });
   if (res.kind === 'auto') return { id: res.pick.id, title: res.pick.title, path: res.pick.path };
   if (res.kind === 'ask') {

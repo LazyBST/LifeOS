@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 
-const setHabitDay = vi.fn(async (..._a: unknown[]) => undefined);
+const setHabitDay = vi.fn(async (...args: unknown[]) => { void args; });
 const statuses = [
   { id: 'h1', name: 'Gym', due: true, time_of_day: 'morning', area_id: null },
   { id: 'h2', name: 'Read', due: true, time_of_day: 'evening', area_id: null },

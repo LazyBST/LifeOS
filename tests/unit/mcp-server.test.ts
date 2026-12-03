@@ -20,7 +20,7 @@ describe('connector (MCP) server', () => {
     const names = tools.map((t) => t.name);
     expect(names).toEqual(expect.arrayContaining(['get_today', 'schedule_range', 'schedule_shift', 'task_update', 'undo_last']));
     for (const n of names) expect(MCP_TOOLS.has(n)).toBe(true);
-    for (const bad of ['expense_add', 'income_add', 'settle', 'wallet', 'finance_summary', 'book_add', 'notes_append', 'journal_write', 'goal_delete', 'project_delete']) expect(names).not.toContain(bad);
+    for (const bad of ['expense_add', 'income_add', 'settle', 'wallet', 'finance_summary', 'book_add', 'notes_append', 'journal_write', 'goal_delete', 'project_delete', 'task_delete']) expect(names).not.toContain(bad);
     for (const t of tools) expect(t.inputSchema.type).toBe('object');
     expect(tools.find((t) => t.name === 'schedule_range')!.annotations.readOnlyHint).toBe(true);
   });

@@ -125,7 +125,9 @@ async function reverseOne(action: AgentAction): Promise<string> {
     case 'task_reopen': {
       const before = action.before as Task;
       await updateTask(before.id, taskPatch(before));
-      return `Reverted "${before.title}"`;
+      const parent = (action.after as { parent_before?: Task } | null)?.parent_before;
+      if (parent) await updateTask(parent.id, taskPatch(parent));
+      return `Reverted "${before.title}"${parent ? ` and its parent "${parent.title}"` : ''}`;
     }
     case 'task_delete': {
       const before = action.before as Task;
