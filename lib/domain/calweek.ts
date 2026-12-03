@@ -1,3 +1,4 @@
+import { hiddenFromIso } from '@/lib/google/sync-mode';
 import 'server-only';
 import { isGoogleConnected } from '@/lib/google/auth';
 import { admin } from '@/lib/supabase/admin';
@@ -21,7 +22,8 @@ export async function weekData(weekStart: string): Promise<WeekData> {
   const to = istInstant(addDays(weekStart, 7), '00:00').toISOString();
   const loadEvents = async () => {
     if (!(await isGoogleConnected())) return { data: [], error: null }; // not connected: the events cached earlier are hidden
-    const q = (cols: string) => admin().from('calendar_events').select(cols).lt('starts_at', to).gte('ends_at', from).limit(300);
+    const hide = await hiddenFromIso();
+    const q = (cols: string) => { const b = admin().from('calendar_events').select(cols).lt('starts_at', to).gte('ends_at', from).limit(300); return hide ? b.lt('starts_at', hide) : b; };
     const full = await q('google_event_id,summary,starts_at,ends_at,all_day,description,location,recurring,can_edit');
     return full.error ? await q('google_event_id,summary,starts_at,ends_at,all_day') : full; // migration 0011 not run yet
   };

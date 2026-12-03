@@ -1,5 +1,6 @@
 // schedule_range (read) and schedule_shift (move a stretch of the day): the two tools that make "I overslept, move
 // everything after 10 by two hours" and "what does my sleep look like this week" possible in one conversation.
+import { hiddenFromIso, notHidden } from '@/lib/google/sync-mode';
 import 'server-only';
 import { z } from 'zod';
 import type { ToolDef } from '../types';
@@ -38,11 +39,12 @@ const scheduleRange: ToolDef<typeof rangeSchema> = {
     if ((new Date(to).getTime() - new Date(input.from).getTime()) / 86_400_000 > 62) return { message: 'Ask for at most about two months at a time.' };
     const { start, end } = bounds(input.from, to);
     const q = input.query?.trim().toLowerCase();
+    const hide = await hiddenFromIso();
     const [tasks, done, events] = await Promise.all([
       admin().from('tasks').select('id,title,status,priority,due_date,due_at,duration_min,completed_at').is('deleted_at', null)
         .or(`and(due_at.gte.${start},due_at.lt.${end}),and(due_at.is.null,due_date.gte.${input.from},due_date.lte.${to})`).limit(500),
       admin().from('tasks').select('id,title,status,priority,due_date,due_at,duration_min,completed_at').is('deleted_at', null).gte('completed_at', start).lt('completed_at', end).limit(500),
-      admin().from('calendar_events').select('google_event_id,summary,starts_at,ends_at,all_day,can_edit').lt('starts_at', end).gte('starts_at', start).order('starts_at').limit(500),
+      notHidden(admin().from('calendar_events').select('google_event_id,summary,starts_at,ends_at,all_day,can_edit').lt('starts_at', end).gte('starts_at', start).order('starts_at').limit(500), hide),
     ]);
     const seen = new Set<string>();
     const rows = [...(tasks.data ?? []), ...(done.data ?? [])].filter((t: { id: string }) => (seen.has(t.id) ? false : (seen.add(t.id), true)));
@@ -89,9 +91,10 @@ const scheduleShift: ToolDef<typeof shiftSchema> = {
     const kinds = new Set(input.kinds ?? ['task', 'event']);
     const skip = new Set(input.skip ?? []);
     const ms = input.minutes * 60_000;
+    const hide = await hiddenFromIso();
     const [tasks, events] = await Promise.all([
       admin().from('tasks').select('*').is('deleted_at', null).neq('status', 'done').gte('due_at', from).lt('due_at', until).order('due_at'),
-      admin().from('calendar_events').select('*').eq('all_day', false).gte('starts_at', from).lt('starts_at', until).order('starts_at'),
+      notHidden(admin().from('calendar_events').select('*').eq('all_day', false).gte('starts_at', from).lt('starts_at', until).order('starts_at'), hide),
     ]);
     const taskRows = kinds.has('task') ? ((tasks.data ?? []) as Task[]) : [];
     const eventRows = kinds.has('event') ? ((events.data ?? []) as CacheRow[]) : [];

@@ -1,5 +1,6 @@
 // Calendar and schedule tools for the connector: create/edit events, move one item to an exact time, find free time,
 // and lay out a day. Times are India time, HH:MM and YYYY-MM-DD.
+import { hiddenFromIso, notHidden } from '@/lib/google/sync-mode';
 import 'server-only';
 import { z } from 'zod';
 import type { ToolDef } from '../types';
@@ -20,9 +21,10 @@ type Item = { kind: 'task' | 'event' | 'habit'; id: string; title: string; start
 /** Everything with a clock time on one day, as spans of minutes. */
 export async function itemsOn(date: string): Promise<Item[]> {
   const from = istInstant(date, '00:00').toISOString(), to = istInstant(addDays(date, 1), '00:00').toISOString();
+  const hide = await hiddenFromIso();
   const [tasks, events, statuses, overrides] = await Promise.all([
     admin().from('tasks').select('id,title,due_at,duration_min').is('deleted_at', null).neq('status', 'done').gte('due_at', from).lt('due_at', to),
-    admin().from('calendar_events').select('google_event_id,summary,starts_at,ends_at,all_day').eq('all_day', false).gte('starts_at', from).lt('starts_at', to),
+    notHidden(admin().from('calendar_events').select('google_event_id,summary,starts_at,ends_at,all_day').eq('all_day', false).gte('starts_at', from).lt('starts_at', to), hide),
     habitStatuses(date), habitDayTimes(date, date),
   ]);
   const out: Item[] = [];
@@ -40,9 +42,10 @@ export async function itemsOn(date: string): Promise<Item[]> {
 async function findEvent(ref: string): Promise<{ row: CacheRow } | { stop: ReturnType<typeof bad> }> {
   const now = new Date();
   const from = new Date(now.getTime() - 7 * 86_400_000).toISOString(), to = new Date(now.getTime() + 90 * 86_400_000).toISOString();
+  const hide = await hiddenFromIso();
   const byId = await admin().from('calendar_events').select('*').eq('google_event_id', ref).maybeSingle();
-  if (byId.data) return { row: byId.data as CacheRow };
-  const { data } = await admin().from('calendar_events').select('*').gte('starts_at', from).lt('starts_at', to).ilike('summary', `%${ref.replace(/[\\%_]/g, (c) => `\\${c}`)}%`).order('starts_at').limit(6);
+  if (byId.data && !(hide && (byId.data as CacheRow).starts_at >= hide)) return { row: byId.data as CacheRow };
+  const { data } = await notHidden(admin().from('calendar_events').select('*').gte('starts_at', from).lt('starts_at', to).ilike('summary', `%${ref.replace(/[\\%_]/g, (c) => `\\${c}`)}%`).order('starts_at').limit(6), hide);
   const rows = (data ?? []) as CacheRow[];
   if (!rows.length) return { stop: bad(`No calendar event matches "${ref}" in the last week or the next three months.`) };
   if (rows.length > 1) return { stop: { message: `Which event? ${rows.slice(0, 5).map((r, i) => `${i + 1}. ${r.summary} on ${istDate(new Date(r.starts_at))}`).join('; ')}. Ask the user, then repeat the call with the id.`, data: { choose_one: rows.slice(0, 5).map((r) => ({ id: r.google_event_id, title: r.summary, date: istDate(new Date(r.starts_at)) })) } } };

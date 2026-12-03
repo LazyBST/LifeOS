@@ -8,8 +8,12 @@ const setHabitDayTime = vi.fn(async (..._a: unknown[]) => undefined);
 // 2026-12-04, India time: 11:00 = 05:30Z
 const iso = (h: number, m = 0) => new Date(Date.UTC(2026, 11, 4, h - 5, m - 30)).toISOString();
 let events: Record<string, unknown>[] = [];
+let hide: string | null = null;
+const ltCalls: [string, string, unknown][] = [];
+vi.mock('@/lib/google/sync-mode', () => ({ hiddenFromIso: async () => hide, notHidden: (q: { lt: (c: string, v: string) => unknown }, h: string | null) => (h ? q.lt('starts_at', h) : q) }));
 vi.mock('@/lib/supabase/admin', () => ({
-  admin: () => ({ from: (t: string) => { const b: Record<string, unknown> = {}; for (const m of ['select', 'eq', 'gte', 'lt', 'is', 'neq', 'order', 'limit', 'ilike']) b[m] = () => b; b.maybeSingle = async () => ({ data: null }); b.then = (ok: (v: unknown) => unknown) => ok({ data: t === 'calendar_events' ? events : t === 'tasks' ? [{ id: 'tk1', title: 'Standup', due_at: iso(11, 30), duration_min: 30 }] : [] }); return b; } }),
+  admin: () => ({ from: (t: string) => { const b: Record<string, unknown> = {}; for (const m of ['select', 'eq', 'gte', 'is', 'neq', 'order', 'limit', 'ilike']) b[m] = () => b;
+    b.lt = (c: string, v: unknown) => { ltCalls.push([t, c, v]); return b; }; b.maybeSingle = async () => ({ data: null }); b.then = (ok: (v: unknown) => unknown) => ok({ data: t === 'calendar_events' ? events : t === 'tasks' ? [{ id: 'tk1', title: 'Standup', due_at: iso(11, 30), duration_min: 30 }] : [] }); return b; } }),
 }));
 vi.mock('@/lib/google/events', () => ({ createPrimaryEvent: (...a: [unknown]) => createPrimaryEvent(...a), updatePrimaryEvent: (...a: [string, unknown]) => updatePrimaryEvent(...a) }));
 vi.mock('@/lib/domain/tasks', () => ({ createTask: (...a: [Record<string, unknown>]) => createTask(...a), updateTask: (...a: [string, unknown]) => updateTask(...a), getTaskOrThrow: async () => ({ id: 'tk1', title: 'Standup', due_date: '2026-12-04', due_at: iso(11, 30), duration_min: 30 }) }));
@@ -20,7 +24,7 @@ import { calendarTools2 } from '@/lib/agent/tools/calendar2';
 const tool = (n: string) => calendarTools2.find((t) => t.name === n)!;
 const ctx = { page: { route: '/', entity_type: 'none' }, channel: 'web', recent: [], now: new Date('2026-12-04T03:00:00Z') } as never;
 const run = (n: string, input: unknown) => tool(n).handler(tool(n).schema.parse(input), ctx);
-beforeEach(() => { createPrimaryEvent.mockClear(); updatePrimaryEvent.mockClear(); updateTask.mockClear(); createTask.mockClear(); setHabitDayTime.mockClear(); events = []; });
+beforeEach(() => { hide = null; ltCalls.length = 0; createPrimaryEvent.mockClear(); updatePrimaryEvent.mockClear(); updateTask.mockClear(); createTask.mockClear(); setHabitDayTime.mockClear(); events = []; });
 
 describe('calendar and schedule tools for the connector', () => {
   it('creates a timed event (default one hour), an all-day event, and rejects bad times', async () => {
@@ -109,6 +113,19 @@ describe('calendar and schedule tools for the connector', () => {
     it('rejects an empty list and a wrong word', () => {
       expect(tool('schedule_plan_day').schema.safeParse({ ...base, ignore_events: [] }).success).toBe(false);
       expect(tool('schedule_plan_day').schema.safeParse({ ...base, ignore_events: 'some' }).success).toBe(false);
+    });
+  });
+
+  describe('events hidden by the sync switch', () => {
+    it('are left out when finding free time and planning, and only then (nothing extra is asked when nothing is hidden)', async () => {
+      await run('schedule_find_free_time', { from: '2026-12-04', duration_min: 60 });
+      expect(ltCalls.filter((c) => c[0] === 'calendar_events' && c[2] === '2026-12-03T18:30:00.000Z')).toEqual([]);
+      hide = '2026-12-03T18:30:00.000Z';
+      await run('schedule_find_free_time', { from: '2026-12-04', duration_min: 60 });
+      expect(ltCalls.filter((c) => c[0] === 'calendar_events' && c[2] === hide).length).toBeGreaterThan(0);
+      ltCalls.length = 0;
+      await run('schedule_plan_day', { date: '2026-12-04', start: '12:00', items: [{ title: 'A', minutes: 30 }] });
+      expect(ltCalls.some((c) => c[0] === 'calendar_events' && c[2] === hide)).toBe(true);
     });
   });
 });

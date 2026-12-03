@@ -1,3 +1,4 @@
+import { hiddenFromIso } from '@/lib/google/sync-mode';
 import Link from 'next/link';
 import { admin } from '@/lib/supabase/admin';
 import { isGoogleConnected } from '@/lib/google/auth';
@@ -24,12 +25,14 @@ async function loadAgenda(): Promise<{ timedTasks: Task[]; events: EventRow[] }>
   let events: EventRow[] = [];
   try {
     if (!(await isGoogleConnected())) return { timedTasks, events: [] };
-    const { data } = await admin()
+    const hide = await hiddenFromIso();
+    const base = admin()
       .from('calendar_events')
       .select('google_event_id,summary,starts_at')
       .gte('starts_at', `${today}T00:00:00+05:30`)
       .lt('starts_at', `${today}T23:59:59+05:30`)
       .order('starts_at');
+    const { data } = await (hide ? base.lt('starts_at', hide) : base);
     events = (data ?? []) as EventRow[];
   } catch {
     // Google Calendar sync is Part 2; the table may not exist yet

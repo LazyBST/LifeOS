@@ -2,6 +2,7 @@
 // today, today's calendar events and timed tasks, habits due, and goals near
 // their target date; drafts a short plan with the cheap model and falls back
 // to a deterministic plan when the model is unavailable or errors.
+import { hiddenFromIso } from '@/lib/google/sync-mode';
 import 'server-only';
 import { generateText } from 'ai';
 import { cheapModel } from '@/lib/agent/model';
@@ -30,12 +31,14 @@ async function calendarEventsToday(date: string): Promise<CalendarEventRow[]> {
     if (!(await isGoogleConnected())) return [];
     const from = istInstant(date, '00:00').toISOString();
     const to = istInstant(addDays(date, 1), '00:00').toISOString();
-    const { data, error } = await admin()
+    const hide = await hiddenFromIso();
+    const base = admin()
       .from('calendar_events')
       .select('*')
       .gte('starts_at', from)
       .lt('starts_at', to)
       .order('starts_at');
+    const { data, error } = await (hide ? base.lt('starts_at', hide) : base);
     if (error) return [];
     return (data ?? []) as CalendarEventRow[];
   } catch {

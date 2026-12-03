@@ -1,5 +1,6 @@
 // Reminders (edit, snooze), journal (write, list), the day's top 3 (clear, link a task), search across everything, and
 // the change history with undo by id.
+import { hiddenFromIso, notHidden } from '@/lib/google/sync-mode';
 import 'server-only';
 import { z } from 'zod';
 import type { ToolDef } from '../types';
@@ -184,7 +185,7 @@ const searchAll: ToolDef<typeof searchAllSchema> = {
       out.habits = hits.map((h) => ({ id: h.id, name: h.title }));
     }
     if (kinds.has('event')) {
-      let q = admin().from('calendar_events').select('google_event_id,summary,starts_at').ilike('summary', like).order('starts_at');
+      let q = notHidden(admin().from('calendar_events').select('google_event_id,summary,starts_at').ilike('summary', like).order('starts_at'), await hiddenFromIso());
       if (input.date_from) q = q.gte('starts_at', istInstant(input.date_from, '00:00').toISOString());
       if (input.date_to) q = q.lt('starts_at', istInstant(new Date(Date.parse(input.date_to) + 86_400_000).toISOString().slice(0, 10), '00:00').toISOString());
       const { data } = await q.limit(limit);
