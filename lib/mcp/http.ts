@@ -18,9 +18,19 @@ export function headerSecret(req: Request): string | null {
   return (bearer || req.headers.get('x-api-key') || null)?.trim() ?? null;
 }
 
+/** At most this many calls per minute through the connector (per server instance): a loop or a leaked key cannot hammer the app. */
+const LIMIT = 90;
+let windowStart = 0, used = 0;
+export function overLimit(now = Date.now()): boolean {
+  if (now - windowStart >= 60_000) { windowStart = now; used = 0; }
+  return ++used > LIMIT;
+}
+export const resetLimit = () => { windowStart = 0; used = 0; };
+
 export const notFound = () => new NextResponse(null, { status: 404 });
 
 export async function respond(req: Request): Promise<NextResponse> {
+  if (overLimit()) return NextResponse.json({ jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Too many requests. Wait a minute and try again.' } }, { status: 429, headers: { 'Retry-After': '60' } });
   let body: unknown;
   try { body = await req.json(); } catch { return NextResponse.json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }, { status: 400 }); }
   const list = Array.isArray(body) ? body : [body];
