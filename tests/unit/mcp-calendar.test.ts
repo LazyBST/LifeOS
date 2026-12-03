@@ -64,4 +64,51 @@ describe('calendar and schedule tools for the connector', () => {
     expect(setHabitDayTime).toHaveBeenCalledTimes(1);
     expect((a.data as { before: { inverse: { op: string }[] } }).before.inverse.filter((o) => o.op === 'task_remove')).toHaveLength(3);
   });
+
+  describe('planning over calendar events (ignore_events)', () => {
+    const items = [{ title: 'Write', minutes: 50 }, { title: 'Review', minutes: 50 }];
+    const base = { date: '2026-12-04', start: '12:00', end: '14:00', items };
+    const sync = (id: string, summary: string, from: number, to: number) => ({ google_event_id: id, summary, starts_at: iso(from), ends_at: iso(to), all_day: false, can_edit: true });
+    beforeEach(() => { events = [sync('e1', 'Team offsite', 11, 15), sync('e2', 'Dentist', 13, 14)]; });
+
+    it('none (and the default) keeps events blocking, so nothing fits', async () => {
+      for (const ignore_events of [undefined, 'none' as const]) {
+        const d = (await run('schedule_plan_day', { ...base, ignore_events })).data as { layout: string[]; did_not_fit: string[]; overlaps_events: unknown[] };
+        expect(d.did_not_fit).toEqual(['Write', 'Review']);
+        expect(d.layout).toEqual([]);
+        expect(d.overlaps_events).toEqual([]);
+      }
+    });
+    it('all plans over every event and the preview names the events it overlaps', async () => {
+      const p = await run('schedule_plan_day', { ...base, ignore_events: 'all' });
+      const d = p.data as { preview: boolean; layout: string[]; did_not_fit: string[]; overlaps_events: { title: string; time: string }[] };
+      expect(d.did_not_fit).toEqual([]);
+      expect(d.layout[0]).toBe('12:00–12:50 Write');
+      expect(d.overlaps_events.map((o) => o.title).sort()).toEqual(['Dentist', 'Team offsite']);
+      expect(p.message).toMatch(/overlaps 2 event\(s\).*they stay as they are/);
+    });
+    it('a list ignores only the events it names (by title part or id) and says when a name matched nothing', async () => {
+      const byTitle = (await run('schedule_plan_day', { ...base, ignore_events: ['offsite'] })).data as { layout: string[]; did_not_fit: string[]; overlaps_events: { title: string }[] };
+      // the offsite is ignored but the dentist (13:00-14:00) still blocks: Write 12:00-12:50 fits, Review does not
+      expect(byTitle.layout[0]).toBe('12:00–12:50 Write');
+      expect(byTitle.did_not_fit).toEqual(['Review']);
+      expect(byTitle.overlaps_events.map((o) => o.title)).toEqual(['Team offsite']);
+      const byId = (await run('schedule_plan_day', { ...base, ignore_events: ['e1', 'e2', 'nothing like this'] })).data as { did_not_fit: string[]; ignore_entries_that_matched_nothing: string[] };
+      expect(byId.did_not_fit).toEqual([]);
+      expect(byId.ignore_entries_that_matched_nothing).toEqual(['nothing like this']);
+    });
+    it('applying never moves, edits or removes an event, and leaves undo records for what it did', async () => {
+      const a = await run('schedule_plan_day', { ...base, ignore_events: 'all', apply: true });
+      expect(updatePrimaryEvent).not.toHaveBeenCalled();
+      expect(createPrimaryEvent).not.toHaveBeenCalled();
+      expect(createTask).toHaveBeenCalledTimes(2);
+      const ops = (a.data as { before: { inverse: { op: string }[] } }).before.inverse.map((o) => o.op);
+      expect(ops).toEqual(['task_remove', 'task_remove']);
+      expect(ops.some((o) => o.startsWith('event_'))).toBe(false);
+    });
+    it('rejects an empty list and a wrong word', () => {
+      expect(tool('schedule_plan_day').schema.safeParse({ ...base, ignore_events: [] }).success).toBe(false);
+      expect(tool('schedule_plan_day').schema.safeParse({ ...base, ignore_events: 'some' }).success).toBe(false);
+    });
+  });
 });

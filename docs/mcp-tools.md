@@ -829,7 +829,7 @@ Example: `schedule_find_free_time({"from":"2026-12-05","duration_min":60})`
 
 ### `schedule_plan_day`
 
-Propose a layout for part of a day: work items back to back with a break after every work_min, going around what is already scheduled, with habits placed in the breaks. Preview first; with apply: true it schedules the tasks (creating new ones) and the habit times.
+Propose a layout for part of a day: work items back to back with a break after every work_min, going around what is already scheduled, with habits placed in the breaks. ignore_events lets it plan over calendar events (all, or just some); the preview lists which events the plan overlaps. Events are never changed. Preview first; with apply: true it schedules the tasks (creating new ones) and the habit times.
 
 | Parameter | Type | Required | Meaning |
 |---|---|---|---|
@@ -840,6 +840,7 @@ Propose a layout for part of a day: work items back to back with a break after e
 | `work_min` | integer |  | minutes of work before a break; default 50 |
 | `break_min` | integer |  | length of each break; default 10 |
 | `habits_in_breaks` | array |  | habits (ids or names) to slot into the breaks, one per break in order |
+| `ignore_events` | string \| string \| array |  | calendar events the plan may overlap. "none" (default): events block time. "all": every event is ignored and planned over. A list of event ids or parts of titles ignores only those. Events are never moved, edited or removed. |
 | `apply` | boolean |  | false or missing = preview only, nothing changes. true = do it. Set true only after the user agreed to the preview. |
 
 Example: `schedule_plan_day({"date":"2026-12-05","items":["text"],"start":"16:00"})`

@@ -43,6 +43,7 @@ For each common thing you say, which tools to call and in what order. The full l
 | "Complete everything overdue in Website" | `task_bulk_complete(project_ref="Website", overdue=true)` preview, then `apply: true` |
 | "Add a note to the report task: call Ravi first" | `task_add_note(ref, text)` |
 | "Put a dentist appointment tomorrow at 4" | `calendar_event_create(title, date="tomorrow", start="16:00")` |
+| "Plan my afternoon and ignore my calendar events" | `schedule_plan_day(..., ignore_events="all")` preview; read the "overlaps" list back, then `apply: true`. To ignore only some: `ignore_events=["offsite", "<event id>"]`. Events are never moved or edited by planning |
 | "When am I free for 90 minutes this week?" | `schedule_find_free_time(from, to, duration_min=90)` |
 | "Plan my day starting at 10 with 50 and 10 work cycles" | `schedule_plan_day(date, start="10:00", items=[...], work_min=50, break_min=10, habits_in_breaks=[...])` preview, read the layout, then `apply: true` |
 

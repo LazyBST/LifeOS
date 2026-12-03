@@ -66,3 +66,18 @@ export function planDay(items: PlanItem[], busy: Span[], from: number, to: numbe
 
 export const toMin = (hhmm: string): number => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
 export const toHHMM = (m: number): string => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+
+export type IgnoreEvents = 'none' | 'all' | string[];
+
+/** Should this calendar event be ignored (planned over)? A list matches event ids exactly or titles by a part of the text. */
+export function isIgnored(mode: IgnoreEvents | undefined, ev: { id: string; title: string }): boolean {
+  if (!mode || mode === 'none') return false;
+  if (mode === 'all') return true;
+  const t = ev.title.toLowerCase();
+  return mode.some((m) => m === ev.id || (m.trim() !== '' && t.includes(m.trim().toLowerCase())));
+}
+
+/** Entries of an ignore list that matched none of the events (to tell the user a name did not match anything). */
+export function unmatched(mode: IgnoreEvents | undefined, events: { id: string; title: string }[]): string[] {
+  return Array.isArray(mode) ? mode.filter((m) => !events.some((e) => isIgnored([m], e))) : [];
+}

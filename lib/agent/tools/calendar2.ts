@@ -9,7 +9,7 @@ import { createPrimaryEvent, updatePrimaryEvent } from '@/lib/google/events';
 import { rowToInput, type CacheRow } from '@/lib/google/events-math';
 import { createTask, getTaskOrThrow, updateTask, type TaskPatch } from '@/lib/domain/tasks';
 import { habitDayTimes, habitStatuses, setHabitDayTime } from '@/lib/domain/habits';
-import { freeSlots, planDay, toHHMM, toMin, type Span } from '@/lib/domain/free-time';
+import { freeSlots, isIgnored, planDay, toHHMM, toMin, unmatched, type Span } from '@/lib/domain/free-time';
 import type { Task } from '@/lib/types/db';
 import { DATE, HHMM, apply, bad, inverse, isStop, pick, toDate, type Inverse } from './kit';
 
@@ -196,12 +196,13 @@ const planSchema = z.object({
   work_min: z.number().int().min(10).max(180).optional().describe('minutes of work before a break; default 50'),
   break_min: z.number().int().min(0).max(60).optional().describe('length of each break; default 10'),
   habits_in_breaks: z.array(z.string()).optional().describe('habits (ids or names) to slot into the breaks, one per break in order'),
+  ignore_events: z.union([z.literal('none'), z.literal('all'), z.array(z.string()).min(1).max(30)]).optional().describe('calendar events the plan may overlap. "none" (default): events block time. "all": every event is ignored and planned over. A list of event ids or parts of titles ignores only those. Events are never moved, edited or removed.'),
   apply,
 });
 
 const schedulePlan: ToolDef<typeof planSchema> = {
   name: 'schedule_plan_day', part: 2, schema: planSchema,
-  description: 'Propose a layout for part of a day: work items back to back with a break after every work_min, going around what is already scheduled, with habits placed in the breaks. Preview first; with apply: true it schedules the tasks (creating new ones) and the habit times.',
+  description: 'Propose a layout for part of a day: work items back to back with a break after every work_min, going around what is already scheduled, with habits placed in the breaks. ignore_events lets it plan over calendar events (all, or just some); the preview lists which events the plan overlaps. Events are never changed. Preview first; with apply: true it schedules the tasks (creating new ones) and the habit times.',
   handler: async (input, ctx) => {
     const lo = toMin(input.start), hi = toMin(input.end ?? '22:00');
     if (hi <= lo) return bad('The end must be after the start.');
@@ -213,15 +214,19 @@ const schedulePlan: ToolDef<typeof planSchema> = {
       else items.push({ title: it.title, minutes: it.minutes });
     }
     const planned = new Set(items.map((i) => i.id).filter(Boolean));
-    const busy = existing.filter((e) => !(e.kind === 'task' && planned.has(e.id))).map((e) => ({ start: e.start, end: e.end }));
+    const ignored = existing.filter((e) => e.kind === 'event' && isIgnored(input.ignore_events, e));
+    const busy = existing.filter((e) => !(e.kind === 'task' && planned.has(e.id)) && !(e.kind === 'event' && isIgnored(input.ignore_events, e))).map((e) => ({ start: e.start, end: e.end }));
     const { blocks, unplaced } = planDay(items, busy, lo, hi, input.work_min ?? 50, input.break_min ?? 10);
     const breaks = blocks.filter((b) => b.kind === 'break');
     const habits: { id: string; name: string }[] = [];
     for (const r of input.habits_in_breaks ?? []) { const h = await pick('habit', r, ctx, 'habit'); if (isStop(h)) return h.stop; habits.push({ id: h.id, name: h.title }); }
     const lines = blocks.map((b) => `${toHHMM(b.start)}–${toHHMM(b.end)} ${b.title}`);
     habits.slice(0, breaks.length).forEach((h, i) => { lines.push(`${toHHMM(breaks[i].start)}–${toHHMM(Math.min(breaks[i].end, breaks[i].start + 10))} ${h.name} (habit, in break ${i + 1})`); });
-    const summary = { layout: lines, did_not_fit: unplaced.map((u) => u.title), habits_without_break: habits.slice(breaks.length).map((h) => h.name) };
-    if (!input.apply) return { message: `Preview only, nothing changed. ${blocks.filter((b) => b.kind === 'work').length} item(s) from ${toHHMM(blocks[0]?.start ?? lo)}.${unplaced.length ? ` ${unplaced.length} would not fit.` : ''}`, data: { preview: true, ...summary } };
+    const overlaps = ignored.filter((e) => blocks.some((b) => b.start < e.end && b.end > e.start)).map((e) => ({ id: e.id, title: e.title, time: `${toHHMM(e.start)}–${toHHMM(e.end)}` }));
+    const noMatch = unmatched(input.ignore_events, existing.filter((e) => e.kind === 'event'));
+    const summary = { layout: lines, overlaps_events: overlaps, ignore_entries_that_matched_nothing: noMatch, did_not_fit: unplaced.map((u) => u.title), habits_without_break: habits.slice(breaks.length).map((h) => h.name) };
+    const overlapText = overlaps.length ? ` It overlaps ${overlaps.length} event(s) (${overlaps.map((o) => `${o.title} ${o.time}`).join(', ')}); they stay as they are.` : '';
+    if (!input.apply) return { message: `Preview only, nothing changed. ${blocks.filter((b) => b.kind === 'work').length} item(s) from ${toHHMM(blocks[0]?.start ?? lo)}.${unplaced.length ? ` ${unplaced.length} would not fit.` : ''}${overlapText}${noMatch.length ? ` Nothing matched: ${noMatch.join(', ')}.` : ''}`, data: { preview: true, ...summary } };
 
     const inv: Inverse[] = [];
     for (const b of blocks.filter((x) => x.kind === 'work')) {
@@ -240,7 +245,7 @@ const schedulePlan: ToolDef<typeof planSchema> = {
       await setHabitDayTime(h.id, input.date, toHHMM(breaks[i].start), toHHMM(Math.min(breaks[i].end, breaks[i].start + 10)));
       inv.push({ op: 'habit_day_time', habit_id: h.id, day: input.date, row: (prev as Record<string, unknown> | null) ?? null });
     }
-    return { message: `Planned ${blocks.filter((b) => b.kind === 'work').length} item(s) on ${input.date}.${unplaced.length ? ` ${unplaced.length} did not fit.` : ''}`, data: { before: inverse(inv), after: summary } };
+    return { message: `Planned ${blocks.filter((b) => b.kind === 'work').length} item(s) on ${input.date}.${unplaced.length ? ` ${unplaced.length} did not fit.` : ''}${overlapText}`, data: { before: inverse(inv), after: summary } };
   },
 };
 
