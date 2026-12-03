@@ -83,7 +83,7 @@ async function runInverse(ops: Inverse[]): Promise<number> {
   return ops.length;
 }
 
-async function reverseOne(action: AgentAction): Promise<string> {
+export async function reverseOne(action: AgentAction): Promise<string> {
   const inv = (action.before as { inverse?: Inverse[] } | null)?.inverse;
   if (Array.isArray(inv)) return `Undid ${action.tool}: put back ${await runInverse(inv)} change(s)`;
   switch (action.tool) {
@@ -161,7 +161,8 @@ async function reverseOne(action: AgentAction): Promise<string> {
       await admin().from('habit_checkins').delete().eq('id', after.id);
       return 'Removed a habit check-in';
     }
-    case 'journal_write': {
+    case 'journal_write':
+    case 'journal_create_or_update': {
       const before = action.before as { date: string; before: string | null; mood: number | null };
       if (before.before === null) {
         await admin().from('journal_entries').delete().eq('entry_date', before.date);
@@ -193,6 +194,8 @@ async function reverseOne(action: AgentAction): Promise<string> {
       return 'Removed the book link';
     }
     case 'top3_set':
+    case 'top3_clear':
+    case 'top3_link_task':
     case 'top3_toggle': {
       const before = action.before as { date: string; items: ({ position: number; text: string; task_id: string | null; done: boolean } | null)[] };
       for (let i = 0; i < 3; i++) {
