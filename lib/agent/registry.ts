@@ -25,6 +25,7 @@ import { bookTools } from './tools/books';
 import { scheduleTools } from './tools/schedule';
 import { habitTools2 } from './tools/habits2';
 import { taskTools2 } from './tools/tasks2';
+import { entityTools2 } from './tools/entities2';
 
 function toRegistry(defs: ToolDef[]): ToolRegistry {
   const out: ToolRegistry = {};
@@ -52,6 +53,7 @@ export const registry: ToolRegistry = registerTools(
   scheduleTools,
   habitTools2,
   taskTools2,
+  entityTools2,
 );
 
 /** Tools that never write and never count against the "more than 3 entities"
@@ -61,7 +63,7 @@ export const registry: ToolRegistry = registerTools(
 const READONLY_TOOLS = new Set([
   'search', 'get', 'task_list', 'notes_read', 'get_today', 'undo_last',
   'habit_status', 'journal_get', 'reminder_list',
-  'wallet', 'finance_summary', 'report', 'schedule_report', 'top3_get', 'book_list', 'schedule_range', 'habit_history', 'task_tree',
+  'wallet', 'finance_summary', 'report', 'schedule_report', 'top3_get', 'book_list', 'schedule_range', 'habit_history', 'task_tree', 'project_list', 'project_get_full', 'goal_list', 'goal_get_full', 'area_list', 'area_overview',
 ]);
 
 const MAX_FREE_MUTATIONS = 3;

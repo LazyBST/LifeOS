@@ -12,7 +12,7 @@ import { deleteTask, restoreTask, updateTask, type TaskPatch } from '@/lib/domai
 import { updatePrimaryEvent } from '@/lib/google/events';
 import type { Inverse } from './kit';
 import { setNotes } from '@/lib/domain/notes';
-import { archiveHabit, updateHabit, type HabitPatch } from '@/lib/domain/habits';
+import { archiveHabit, linkHabit, unlinkHabit, updateHabit, type HabitPatch } from '@/lib/domain/habits';
 import { writeJournal } from '@/lib/domain/journal';
 import { undoLogReading } from '@/lib/domain/books';
 import type { Book } from '@/lib/types/db';
@@ -73,6 +73,7 @@ async function runInverse(ops: Inverse[]): Promise<number> {
         if (o.row === null) await admin().from('habit_day_times').delete().eq('habit_id', o.habit_id).eq('day', o.day);
         else await admin().from('habit_day_times').upsert(o.row, { onConflict: 'habit_id,day' });
         break;
+      case 'habit_link': if (o.linked) await linkHabit(o.habit_id, o.type, o.entity_id); else await unlinkHabit(o.habit_id, o.type, o.entity_id); break;
       case 'event_update': await updatePrimaryEvent(o.id, o.input as Parameters<typeof updatePrimaryEvent>[1]); break;
       case 'row_patch': await admin().from(o.table).update(o.patch).eq('id', o.id); break;
       case 'row_remove': await admin().from(o.table).delete().eq('id', o.id); break;

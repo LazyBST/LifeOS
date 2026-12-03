@@ -23,6 +23,7 @@ export type Inverse =
   | { op: 'habit_patch'; id: string; patch: Record<string, unknown> }
   | { op: 'habit_day'; habit_id: string; date: string; value: number | null; note?: string | null }
   | { op: 'habit_day_time'; habit_id: string; day: string; row: Record<string, unknown> | null }
+  | { op: 'habit_link'; habit_id: string; type: 'goal' | 'project' | 'task'; entity_id: string; linked: boolean }
   | { op: 'event_update'; id: string; input: Record<string, unknown> }
   | { op: 'row_patch'; table: string; id: string; patch: Record<string, unknown> }
   | { op: 'row_remove'; table: string; id: string };
