@@ -1,6 +1,8 @@
 import 'server-only';
 import type { calendar_v3 } from 'googleapis';
 import { admin } from '@/lib/supabase/admin';
+import { getSyncMode } from './sync-mode';
+import { dayOf, syncs } from './sync-mode-math';
 import { calendarApi, httpStatus } from './calendar';
 import { hasCalendarWriteScope } from './auth';
 import { eventToCacheRow, rowToInput, toGoogleBody, validateEvent, type CacheRow, type EventInput } from './events-math';
@@ -12,6 +14,11 @@ async function requireWrite(): Promise<void> {
   if (!(await hasCalendarWriteScope())) {
     throw new Error('Editing your calendar needs full Google Calendar access. In Settings, disconnect Google and connect again.');
   }
+}
+
+/** While sync is stopped (Settings), the app does not write to Google Calendar for the stopped days either. */
+async function requireSyncing(start: string): Promise<void> {
+  if (!syncs(await getSyncMode(), dayOf(start))) throw new Error('Google Calendar sync is stopped for that day in Settings, so this event is not changed in Google. Turn sync back on to edit it.');
 }
 
 async function cached(id: string): Promise<CacheRow> {
@@ -39,6 +46,7 @@ export type EditResult = { id: string; logId: number | null };
 export async function createPrimaryEvent(input: EventInput): Promise<EditResult> {
   const bad = validateEvent(input);
   if (bad) throw new Error(bad);
+  await requireSyncing(input.start);
   await requireWrite();
   try {
     const { data } = await (await calendarApi()).events.insert({ calendarId: PRIMARY, requestBody: toGoogleBody(input) });
@@ -55,6 +63,8 @@ export async function updatePrimaryEvent(id: string, input: EventInput): Promise
   if (bad) throw new Error(bad);
   await requireWrite();
   const before = await cached(id);
+  await requireSyncing(before.starts_at);
+  await requireSyncing(input.start);
   if (!before.can_edit) throw new Error('You are not the organiser of this event, so it cannot be edited here.');
   try {
     const opts = before.etag ? { headers: { 'If-Match': before.etag } } : undefined;
@@ -71,6 +81,7 @@ export async function updatePrimaryEvent(id: string, input: EventInput): Promise
 export async function deletePrimaryEvent(id: string): Promise<EditResult> {
   await requireWrite();
   const before = await cached(id);
+  await requireSyncing(before.starts_at);
   if (!before.can_edit) throw new Error('You are not the organiser of this event, so it cannot be deleted here.');
   try {
     const opts = before.etag ? { headers: { 'If-Match': before.etag } } : undefined;

@@ -17,6 +17,8 @@ import {
 } from './calendar';
 import { eventToCacheRow, type CacheRow } from './events-math';
 import { addDays, istDate, istInstant } from '@/lib/time';
+import { getSyncMode } from './sync-mode';
+import { dayOf, syncs } from './sync-mode-math';
 
 const MAX_ATTEMPTS = 6;
 const DONE_COLOR_ID = '8'; // grey, for a completed task's event (spec section 9)
@@ -174,6 +176,7 @@ async function processOutboxRow(row: OutboxRow): Promise<void> {
 
 /** App -> Google. Drains up to 20 un-done outbox rows, oldest first. */
 export async function drainOutbox(opts: { onlyDate?: string } = {}): Promise<{ pushed: number; failed: number }> {
+  if ((await getSyncMode()).mode === 'off') return { pushed: 0, failed: 0 }; // sync switched off in Settings
   if (!(await connected())) return { pushed: 0, failed: 0 };
   try {
     return await drainOutboxInner(opts);
@@ -194,6 +197,13 @@ async function drainOutboxInner(opts: { onlyDate?: string } = {}): Promise<{ pus
   if (error) return { pushed: 0, failed: 0 };
 
   let rows = (data ?? []) as OutboxRow[];
+  const mode = await getSyncMode();
+  if (mode.mode === 'from_today' && rows.length) {
+    // tasks on or after the stop day are not sent; they stay queued in case sync is turned back on
+    const { data: ts } = await admin().from('tasks').select('id,due_date').in('id', rows.map((r) => r.task_id));
+    const day = new Map(((ts ?? []) as { id: string; due_date: string | null }[]).map((t) => [t.id, t.due_date]));
+    rows = rows.filter((r) => { const d = day.get(r.task_id); return !d || syncs(mode, d); });
+  }
   if (opts.onlyDate && rows.length) {
     // only the tasks that sit on that day
     const from = istInstant(opts.onlyDate, '00:00').toISOString(), to = istInstant(addDays(opts.onlyDate, 1), '00:00').toISOString();
@@ -461,8 +471,10 @@ async function pollLifeosCalendar(): Promise<number> {
   const calendarId = await ensureLifeosCalendar();
   const { events, nextSyncToken } = await listEventsResilient(calendarId);
 
+  const mode = await getSyncMode();
   let changed = 0;
   for (const event of events) {
+    if (mode.mode !== 'on' && !syncs(mode, dayOf(event.start?.dateTime ?? event.start?.date))) continue; // on or after the stop day
     if (await applyRemoteEvent(calendarId, event)) changed += 1;
   }
 
@@ -496,13 +508,14 @@ async function pollPrimaryCalendar(): Promise<number> {
   const { events, nextSyncToken } = await listEventsResilient(PRIMARY_CALENDAR_ID);
 
   // one round trip for the deletions and one per 200 events, instead of one per event
+  const mode = await getSyncMode();
   const cancelled: string[] = [];
   const rows: CacheRow[] = [];
   for (const event of events) {
     if (!event.id) continue;
-    if (event.status === 'cancelled') { cancelled.push(event.id); continue; }
+    if (event.status === 'cancelled') { if (mode.mode === 'on') cancelled.push(event.id); continue; } // a cancelled event has no date: not touched while the switch is partly off
     const row = eventToCacheRow(event);
-    if (row) rows.push(row);
+    if (row && syncs(mode, dayOf(row.starts_at))) rows.push(row);
   }
   let changed = 0;
   let failed = 0;
@@ -539,6 +552,7 @@ async function recordCalendarState(r: PollResult): Promise<void> {
  */
 export async function pollCalendar(opts: { full?: boolean } = {}): Promise<PollResult> {
   const result: PollResult = { changed: 0, errors: [], cached: 0 };
+  if ((await getSyncMode()).mode === 'off') return result; // sync switched off in Settings: nothing is read, nothing recorded
   const problem = await connectionProblem();
   if (problem) {
     result.errors.push(problem);
@@ -567,6 +581,7 @@ export type TodayResult = { date: string; pulled: number; removed: number; pushe
  */
 export async function syncToday(date: string = istDate()): Promise<TodayResult> {
   const result: TodayResult = { date, pulled: 0, removed: 0, pushed: 0, failed: 0, errors: [] };
+  if (!syncs(await getSyncMode(), date)) { result.errors.push('Google Calendar sync is stopped for this day (Settings).'); return result; }
   const problem = await connectionProblem();
   if (problem) { result.errors.push(problem); return result; }
   const timeMin = istInstant(date, '00:00').toISOString(), timeMax = istInstant(addDays(date, 1), '00:00').toISOString();
