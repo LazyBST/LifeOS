@@ -6,7 +6,7 @@ import { newAccumulator, registry, runTool } from '@/lib/agent/registry';
 import type { ToolContext } from '@/lib/agent/types';
 import { istDate, istTime } from '@/lib/time';
 
-/** What a connected chat may do: tasks, calendar, habits, goals and projects, reminders, the day's top 3. Not money, books, notes or the journal. */
+/** What a connected chat may do: tasks, calendar, habits, goals, projects, reminders, the journal, top 3 and money. Never delete or restore anything. Not books or notes. */
 export const MCP_TOOLS = new Set([
   'search', 'get', 'get_today', 'task_list', 'task_create', 'task_update', 'task_complete', 'task_reopen',
   'goal_create', 'goal_update', 'project_create', 'project_update',
@@ -20,8 +20,14 @@ export const MCP_TOOLS = new Set([
   'area_list', 'area_create', 'area_update', 'area_overview',
   'calendar_event_create', 'calendar_event_update', 'schedule_move_item', 'schedule_find_free_time', 'schedule_plan_day',
   'reminder_update', 'reminder_snooze', 'journal_create_or_update', 'journal_list', 'top3_clear', 'top3_link_task', 'search_all', 'undo_history', 'undo_by_id', 'activity_log',
+  'expense_create', 'expense_none_today', 'expense_list', 'expense_update', 'expense_void',
+  'income_create', 'income_list', 'income_update', 'income_mark_received', 'income_void', 'income_void_pending',
+  'category_list', 'category_create', 'category_update', 'account_list', 'account_create', 'account_update',
+  'transfer_create', 'transfer_list', 'budget_set', 'budget_status',
+  'recurring_create', 'recurring_update', 'recurring_pause', 'recurring_list', 'bills_upcoming',
+  'spend_summary', 'cash_flow_report', 'savings_goal_create', 'savings_goal_add', 'savings_goal_update', 'savings_goal_list',
 ]);
-const READ_ONLY = new Set(['search', 'get', 'get_today', 'task_list', 'habit_status', 'journal_get', 'reminder_list', 'top3_get', 'schedule_range', 'habit_history', 'task_tree', 'project_list', 'project_get_full', 'goal_list', 'goal_get_full', 'area_list', 'area_overview', 'schedule_find_free_time', 'journal_list', 'search_all', 'undo_history', 'activity_log']);
+const READ_ONLY = new Set(['search', 'get', 'get_today', 'task_list', 'habit_status', 'journal_get', 'reminder_list', 'top3_get', 'schedule_range', 'habit_history', 'task_tree', 'project_list', 'project_get_full', 'goal_list', 'goal_get_full', 'area_list', 'area_overview', 'schedule_find_free_time', 'journal_list', 'search_all', 'undo_history', 'activity_log', 'expense_list', 'income_list', 'transfer_list', 'category_list', 'account_list', 'budget_status', 'recurring_list', 'bills_upcoming', 'spend_summary', 'cash_flow_report', 'savings_goal_list']);
 
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 

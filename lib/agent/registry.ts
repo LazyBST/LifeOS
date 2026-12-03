@@ -28,6 +28,7 @@ import { taskTools2 } from './tools/tasks2';
 import { entityTools2 } from './tools/entities2';
 import { calendarTools2 } from './tools/calendar2';
 import { miscTools2 } from './tools/misc2';
+import { moneyTools2 } from './tools/money2';
 
 function toRegistry(defs: ToolDef[]): ToolRegistry {
   const out: ToolRegistry = {};
@@ -58,6 +59,7 @@ export const registry: ToolRegistry = registerTools(
   entityTools2,
   calendarTools2,
   miscTools2,
+  moneyTools2,
 );
 
 /** Tools that never write and never count against the "more than 3 entities"
@@ -67,7 +69,7 @@ export const registry: ToolRegistry = registerTools(
 const READONLY_TOOLS = new Set([
   'search', 'get', 'task_list', 'notes_read', 'get_today', 'undo_last',
   'habit_status', 'journal_get', 'reminder_list',
-  'wallet', 'finance_summary', 'report', 'schedule_report', 'top3_get', 'book_list', 'schedule_range', 'habit_history', 'task_tree', 'journal_list', 'search_all', 'undo_history', 'activity_log', 'schedule_find_free_time', 'project_list', 'project_get_full', 'goal_list', 'goal_get_full', 'area_list', 'area_overview',
+  'wallet', 'finance_summary', 'report', 'schedule_report', 'top3_get', 'book_list', 'schedule_range', 'habit_history', 'task_tree', 'expense_list', 'income_list', 'transfer_list', 'category_list', 'account_list', 'budget_status', 'recurring_list', 'bills_upcoming', 'spend_summary', 'cash_flow_report', 'savings_goal_list', 'journal_list', 'search_all', 'undo_history', 'activity_log', 'schedule_find_free_time', 'project_list', 'project_get_full', 'goal_list', 'goal_get_full', 'area_list', 'area_overview',
 ]);
 
 const MAX_FREE_MUTATIONS = 3;
