@@ -8,13 +8,14 @@ import { istDate, istTime } from '@/lib/time';
 
 /** What a connected chat may do: tasks, calendar, habits, goals and projects, reminders, the day's top 3. Not money, books, notes or the journal. */
 export const MCP_TOOLS = new Set([
-  'search', 'get', 'get_today', 'task_list', 'task_create', 'task_update', 'task_complete', 'task_reopen', 'task_delete',
+  'search', 'get', 'get_today', 'task_list', 'task_create', 'task_update', 'task_complete', 'task_reopen',
   'goal_create', 'goal_update', 'project_create', 'project_update',
   'habit_status', 'habit_checkin', 'habit_create', 'habit_update', 'journal_get',
   'reminder_create', 'reminder_list', 'reminder_cancel', 'top3_get', 'top3_set', 'top3_toggle',
   'schedule_range', 'schedule_shift', 'undo_last',
+  'habit_skip', 'habit_miss', 'habit_bulk_update', 'habit_reschedule_instance', 'habit_unarchive', 'habit_history',
 ]);
-const READ_ONLY = new Set(['search', 'get', 'get_today', 'task_list', 'habit_status', 'journal_get', 'reminder_list', 'top3_get', 'schedule_range']);
+const READ_ONLY = new Set(['search', 'get', 'get_today', 'task_list', 'habit_status', 'journal_get', 'reminder_list', 'top3_get', 'schedule_range', 'habit_history']);
 
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 

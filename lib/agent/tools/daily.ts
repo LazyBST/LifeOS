@@ -20,6 +20,7 @@ import { resolveRef, toPendingChoice, askMessage, trigramSimilarity, type RefTyp
 import { resolveRanked, type Candidate } from '../rank';
 import { parseDateIST, istInstant, formatDate, istDate } from '@/lib/time';
 import { admin } from '@/lib/supabase/admin';
+import { areaByName } from '@/lib/domain/areas';
 import {
   createReminder, listReminders, cancelReminder,
 } from '@/lib/domain/reminders';
@@ -346,7 +347,12 @@ const habitCheckin: ToolDef<typeof habitCheckinSchema> = {
   },
 };
 
-const habitStatusSchema = z.object({ date: z.string().optional() });
+const habitStatusSchema = z.object({
+  date: z.string().optional().describe('the day, YYYY-MM-DD or words; default today'),
+  time_of_day: z.enum(['morning', 'afternoon', 'evening', 'any']).optional().describe('only habits at that time of day'),
+  area: z.string().optional().describe('only habits in this area (by name)'),
+  due_only: z.boolean().optional().describe('only habits due that day'),
+});
 
 const habitStatus: ToolDef<typeof habitStatusSchema> = {
   name: 'habit_status',
@@ -362,7 +368,9 @@ const habitStatus: ToolDef<typeof habitStatusSchema> = {
       date = parsed.date;
       dateEcho = parsed.text;
     }
-    const statuses = await habitStatuses(date);
+    const area = input.area ? await areaByName(input.area) : null;
+    if (input.area && !area) return { message: `No area called "${input.area}".` };
+    const statuses = (await habitStatuses(date)).filter((h) => (!input.time_of_day || h.time_of_day === input.time_of_day) && (!area || h.area_id === area.id) && (!input.due_only || h.due));
     const due = statuses.filter((h) => h.due && !h.skipped);
     if (due.length === 0) return { message: `No habits due ${dateEcho}.` };
     const lines = due.map((h) => `${h.name}: ${h.done ? 'done' : 'not yet'} (${h.current_streak}-day streak)`);

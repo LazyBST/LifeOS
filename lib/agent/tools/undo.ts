@@ -10,6 +10,7 @@ import { deleteGoal, restoreGoal, updateGoal, type GoalPatch } from '@/lib/domai
 import { deleteProject, restoreProject, updateProject, type ProjectPatch } from '@/lib/domain/projects';
 import { deleteTask, restoreTask, updateTask, type TaskPatch } from '@/lib/domain/tasks';
 import { updatePrimaryEvent } from '@/lib/google/events';
+import type { Inverse } from './kit';
 import { setNotes } from '@/lib/domain/notes';
 import { archiveHabit, updateHabit, type HabitPatch } from '@/lib/domain/habits';
 import { writeJournal } from '@/lib/domain/journal';
@@ -55,7 +56,34 @@ function taskPatch(t: Task): TaskPatch {
   };
 }
 
+/** Puts back what an `inverse` record describes (see kit.ts): one code path for every connector write. */
+async function runInverse(ops: Inverse[]): Promise<number> {
+  for (const o of [...ops].reverse()) {
+    switch (o.op) {
+      case 'task_patch': await updateTask(o.id, o.patch as TaskPatch); break;
+      case 'task_remove': await deleteTask(o.id); break;
+      case 'project_patch': await updateProject(o.id, o.patch as ProjectPatch); break;
+      case 'goal_patch': await updateGoal(o.id, o.patch as GoalPatch); break;
+      case 'habit_patch': await updateHabit(o.id, o.patch as HabitPatch); break;
+      case 'habit_day':
+        if (o.value === null) await admin().from('habit_checkins').delete().eq('habit_id', o.habit_id).eq('checkin_date', o.date);
+        else await admin().from('habit_checkins').upsert({ habit_id: o.habit_id, checkin_date: o.date, value: o.value, note: o.note ?? null }, { onConflict: 'habit_id,checkin_date' });
+        break;
+      case 'habit_day_time':
+        if (o.row === null) await admin().from('habit_day_times').delete().eq('habit_id', o.habit_id).eq('day', o.day);
+        else await admin().from('habit_day_times').upsert(o.row, { onConflict: 'habit_id,day' });
+        break;
+      case 'event_update': await updatePrimaryEvent(o.id, o.input as Parameters<typeof updatePrimaryEvent>[1]); break;
+      case 'row_patch': await admin().from(o.table).update(o.patch).eq('id', o.id); break;
+      case 'row_remove': await admin().from(o.table).delete().eq('id', o.id); break;
+    }
+  }
+  return ops.length;
+}
+
 async function reverseOne(action: AgentAction): Promise<string> {
+  const inv = (action.before as { inverse?: Inverse[] } | null)?.inverse;
+  if (Array.isArray(inv)) return `Undid ${action.tool}: put back ${await runInverse(inv)} change(s)`;
   switch (action.tool) {
     case 'goal_create': {
       const after = action.after as Goal;
