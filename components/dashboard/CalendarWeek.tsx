@@ -344,6 +344,7 @@ export function CalendarWeek() {
                     ))}
                   </div>
                 </div>
+                <a role="menuitem" href="/settings#gcal-sync" className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-muted" title="Stop syncing with Google Calendar, from today onward or entirely">Sync settings…</a>
                 <button role="menuitem" onClick={() => { setTools(false); void syncTodayNow(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-muted" title="Sync only today's events with Google Calendar, both ways">Sync today</button>
                 <button role="menuitem" onClick={() => { setTools(false); void syncNow(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-muted" title="Fetch what changed in Google Calendar since the last sync">Sync Google</button>
                 <button role="menuitem" onClick={() => { setTools(false); setDialog({ mode: 'create', date: focus, hour: Math.min(22, Math.max(startH, istParts().hour + 1)) }); }} className="block w-full rounded-lg bg-primary px-3 py-2 text-left text-sm font-medium text-primary-foreground">+ New</button>

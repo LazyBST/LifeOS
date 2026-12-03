@@ -3,6 +3,9 @@ import { SettingsForm, AccountsPanel, CategoriesPanel } from '@/components/setti
 import { PushSetup } from '@/components/settings/PushSetup';
 import { GoogleConnect } from '@/components/settings/GoogleConnect';
 import { GoogleSyncNow } from '@/components/settings/GoogleSyncNow';
+import { GoogleCalendarSync } from '@/components/settings/GoogleCalendarSync';
+import { getSyncMode } from '@/lib/google/sync-mode';
+import { istDate } from '@/lib/time';
 import { getConfig } from '@/lib/domain/config';
 import { admin } from '@/lib/supabase/admin';
 import { keyEnvName } from '@/lib/agent/model';
@@ -153,6 +156,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           lastSyncError={lastSyncError}
         />
         {google.connected && <div className="mt-3"><GoogleSyncNow lastError={calState.error} lastOk={calState.ok} cached={calState.cached} /></div>}
+        {google.connected && <GoogleCalendarSync initial={await getSyncMode(true)} today={istDate()} />}
         {google.connected && (
           <div className="mt-3 rounded-lg border px-3 py-2 text-sm">
             <div className="font-medium">Calendar editing</div>
