@@ -24,6 +24,22 @@ describe('connector (MCP) server', () => {
     for (const t of tools) expect(t.inputSchema.type).toBe('object');
     expect(tools.find((t) => t.name === 'schedule_range')!.annotations.readOnlyHint).toBe(true);
   });
+  it('every connector tool follows the house rules: real tool, snake_case, no delete or restore, every new parameter described', () => {
+    const LEGACY = new Set(['get', 'get_today', 'search', 'goal_create', 'goal_update', 'project_create', 'project_update', 'task_create', 'task_update', 'task_complete', 'task_reopen', 'task_list', 'habit_create', 'habit_update', 'habit_checkin', 'habit_status', 'journal_get', 'reminder_create', 'reminder_cancel', 'reminder_list', 'schedule_range', 'schedule_shift', 'top3_get', 'top3_set', 'top3_toggle', 'undo_last']);
+    const listed = listTools();
+    expect([...MCP_TOOLS].filter((n) => !listed.some((t) => t.name === n))).toEqual([]); // every allowed name exists
+    expect(listed.length).toBeGreaterThan(100);
+    for (const t of listed) {
+      expect(t.name).toMatch(/^[a-z0-9]+(_[a-z0-9]+)+$|^(get|search)$/);
+      expect(t.name).not.toMatch(/delete|remove|restore|purge|destroy|unvoid/);
+      expect(t.description.length).toBeGreaterThan(15);
+      if (LEGACY.has(t.name)) continue;
+      const props = (t.inputSchema.properties ?? {}) as Record<string, { description?: string }>;
+      const undescribed = Object.entries(props).filter(([, v]) => !v.description).map(([k]) => k);
+      expect({ tool: t.name, undescribed }).toEqual({ tool: t.name, undescribed: [] });
+    }
+    for (const n of LEGACY) expect(n === 'task_delete').toBe(false);
+  });
   it('answers notifications with nothing, and refuses unknown or bad calls', async () => {
     expect(await handle({ jsonrpc: '2.0', method: 'notifications/initialized' })).toBeNull();
     const unknown = (await handle({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'wallet', arguments: {} } }))!;
