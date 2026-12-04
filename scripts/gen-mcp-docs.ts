@@ -22,7 +22,7 @@ const sample = (k: string, p: Full): unknown => {
 const GROUPS: [string, RegExp][] = [
   ['Reading and search', /^(get|get_today|search|search_all|activity_log|undo_history)$/],
   ['Habits', /^habit_/], ['Tasks', /^task_/], ['Projects', /^project_/], ['Goals', /^goal_/], ['Areas', /^area_/],
-  ['Calendar and schedule', /^(calendar_|schedule_|overdue_)/], ['Reminders, journal, top 3', /^(reminder_|journal_|top3_)/],
+  ['Focus sessions (Pomodoro)', /^pomodoro_/], ['Calendar and schedule', /^(calendar_|schedule_|overdue_)/], ['Reminders, journal, top 3', /^(reminder_|journal_|top3_)/],
   ['Money', /^(expense_|income_|category_|account_|transfer_|budget_|recurring_|bills_|spend_|cash_|savings_)/], ['Reviews', /_review$/], ['Undo', /^undo_/],
 ];
 const tools = listTools();

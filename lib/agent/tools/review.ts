@@ -9,7 +9,7 @@ import { getPriorities } from '@/lib/domain/priorities';
 import { listGoals } from '@/lib/domain/goals';
 import { updateTask, type TaskPatch } from '@/lib/domain/tasks';
 import { budgetStatus } from '@/lib/domain/budgeting';
-import { fromPaise, inr, paiseOf } from '@/lib/domain/money-exact';
+import { fromPaise, paiseOf } from '@/lib/domain/money-exact';
 import { budgetState, change, periodOf, previousPeriod } from '@/lib/domain/money-summary';
 import { freeSlots } from '@/lib/domain/free-time';
 import type { Task } from '@/lib/types/db';

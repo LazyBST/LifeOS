@@ -28,8 +28,9 @@ export const MCP_TOOLS = new Set([
   'spend_summary', 'cash_flow_report', 'savings_goal_create', 'savings_goal_add', 'savings_goal_update', 'savings_goal_list',
   'daily_review', 'weekly_review', 'overdue_reschedule',
   'book_list', 'book_add', 'book_update', 'book_log_reading',
+  'pomodoro_sessions', 'task_get_full', 'pomodoro_start', 'pomodoro_stop', 'pomodoro_log_break',
 ]);
-const READ_ONLY = new Set(['search', 'get', 'get_today', 'task_list', 'habit_status', 'journal_get', 'reminder_list', 'top3_get', 'schedule_range', 'habit_history', 'task_tree', 'project_list', 'project_get_full', 'goal_list', 'goal_get_full', 'area_list', 'area_overview', 'schedule_find_free_time', 'journal_list', 'search_all', 'undo_history', 'activity_log', 'expense_list', 'income_list', 'transfer_list', 'category_list', 'account_list', 'budget_status', 'recurring_list', 'bills_upcoming', 'spend_summary', 'cash_flow_report', 'savings_goal_list', 'daily_review', 'weekly_review', 'book_list']);
+const READ_ONLY = new Set(['search', 'get', 'get_today', 'task_list', 'habit_status', 'journal_get', 'reminder_list', 'top3_get', 'schedule_range', 'habit_history', 'task_tree', 'project_list', 'project_get_full', 'goal_list', 'goal_get_full', 'area_list', 'area_overview', 'schedule_find_free_time', 'journal_list', 'search_all', 'undo_history', 'activity_log', 'expense_list', 'income_list', 'transfer_list', 'category_list', 'account_list', 'budget_status', 'recurring_list', 'bills_upcoming', 'spend_summary', 'cash_flow_report', 'savings_goal_list', 'daily_review', 'weekly_review', 'book_list', 'pomodoro_sessions', 'task_get_full']);
 
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 

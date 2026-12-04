@@ -1,6 +1,6 @@
 # Life OS connector: every tool
 
-Generated from the code by `scripts/gen-mcp-docs.ts` (115 tools). Times are India time (IST); dates are `YYYY-MM-DD` or plain words like "tomorrow" where a parameter says so; times are `HH:MM`. Amounts are rupees with at most two decimals, handled as exact paise. **No tool deletes or restores anything.** Every change is recorded and can be reversed with `undo_last` or `undo_by_id`. A tool that changes many things at once previews first and only writes when called again with `apply: true`.
+Generated from the code by `scripts/gen-mcp-docs.ts` (120 tools). Times are India time (IST); dates are `YYYY-MM-DD` or plain words like "tomorrow" where a parameter says so; times are `HH:MM`. Amounts are rupees with at most two decimals, handled as exact paise. **No tool deletes or restores anything.** Every change is recorded and can be reversed with `undo_last` or `undo_by_id`. A tool that changes many things at once previews first and only writes when called again with `apply: true`.
 
 ## Reading and search
 
@@ -453,6 +453,16 @@ Add text to the end of a task's notes without overwriting what is already there.
 
 Example: `task_add_note({"ref":"Deel","text":"text"})`
 
+### `task_get_full` (read only)
+
+One task in full: its details, place in goal and project, subtasks, and a summary of its focus sessions (focus minutes so far against the estimate, number of breaks).
+
+| Parameter | Type | Required | Meaning |
+|---|---|---|---|
+| `ref` | string | yes | the task: its id or (part of) its name |
+
+Example: `task_get_full({"ref":"Deel"})`
+
 ## Projects
 
 ### `project_create`
@@ -737,6 +747,58 @@ Everything in one area: its goals, projects, open tasks and habits.
 | `ref` | string | yes | the area: its name |
 
 Example: `area_overview({"ref":"Deel"})`
+
+## Focus sessions (Pomodoro)
+
+### `pomodoro_sessions` (read only)
+
+Focus sessions and breaks over a day or range, each with its task, start and end time, type and minutes, plus totals per task (focus minutes, break minutes, number of breaks). A break counts for the task whose focus session came just before it.
+
+| Parameter | Type | Required | Meaning |
+|---|---|---|---|
+| `task` | string |  | only this task (id or name); matched by the task's name |
+| `project` | string |  | only the tasks of this project (id or name) |
+| `from` | string |  | first day, YYYY-MM-DD or words; default today |
+| `to` | string |  | last day; default the same as from (at most 92 days) |
+| `kind` | focus \| break |  | list only focus sessions or only breaks (totals still cover both) |
+| `limit` | integer |  | how many to return, default 20, at most 50 |
+| `offset` | integer |  | how many to skip; use the next_offset from the previous answer |
+
+Example: `pomodoro_sessions({})`
+
+### `pomodoro_start`
+
+Start the shared timer: a focus session (25 minutes by default) on a task. It is refused if a timer is already running. The timer runs for every device; the finished parts are written to history when an app is open, so keep the app open or reopen it.
+
+| Parameter | Type | Required | Meaning |
+|---|---|---|---|
+| `task` | string |  | the task to focus on (id or name); leave out for plain "Focus time" |
+| `focus_min` | integer |  | length of each focus session in minutes, default 25 |
+| `break_min` | integer |  | length of the break after each session, default 5 |
+| `sessions` | integer |  | how many focus sessions, default 1 |
+
+Example: `pomodoro_start({})`
+
+### `pomodoro_stop`
+
+Stop the running timer and save what was done so far in the current focus session or break.
+
+No parameters.
+
+Example: `pomodoro_stop({})`
+
+### `pomodoro_log_break`
+
+Log a break that already happened (for example "log a 10-minute break"). It ends now unless you give a start time.
+
+| Parameter | Type | Required | Meaning |
+|---|---|---|---|
+| `minutes` | integer | yes | how long the break was, in minutes |
+| `task` | string |  | the task it belongs to (id or name); leave out for a plain break |
+| `date` | string |  | the day it happened; default today (India time) |
+| `start` | string |  | when it started; default: it just ended |
+
+Example: `pomodoro_log_break({"minutes":60})`
 
 ## Calendar and schedule
 

@@ -47,6 +47,18 @@ For each common thing you say, which tools to call and in what order. The full l
 | "When am I free for 90 minutes this week?" | `schedule_find_free_time(from, to, duration_min=90)` |
 | "Plan my day starting at 10 with 50 and 10 work cycles" | `schedule_plan_day(date, start="10:00", items=[...], work_min=50, break_min=10, habits_in_breaks=[...])` preview, read the layout, then `apply: true` |
 
+## Focus sessions (Pomodoro)
+
+| You say | Calls |
+|---|---|
+| "How much have I focused on Sandbox?" | `task_get_full(ref="Sandbox")` for one task, or `pomodoro_sessions(task="Sandbox", from=<start>, to=today)` for the sessions |
+| "How was my focus today?" | `pomodoro_sessions(from=today)`; read the totals per task |
+| "Start a focus session on the Sandbox task" | `pomodoro_start(task="Sandbox")`. Say it runs on every device and is recorded when an app is open |
+| "Stop the timer" | `pomodoro_stop` |
+| "Log a 10-minute break" | `pomodoro_log_break(minutes=10)` (add `task` to tie it to one) |
+
+Sessions are matched to a task by its name, not by id: say so if a number looks off, because a renamed task or two tasks with the same name can mix.
+
 ## Goals, projects, areas
 
 | You say | Calls |

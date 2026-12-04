@@ -11,6 +11,7 @@ import { deleteProject, restoreProject, updateProject, type ProjectPatch } from 
 import { deleteTask, restoreTask, updateTask, type TaskPatch } from '@/lib/domain/tasks';
 import { deletePrimaryEvent, updatePrimaryEvent } from '@/lib/google/events';
 import type { Inverse } from './kit';
+import { getRun, saveRun } from '@/lib/domain/pomodoro';
 import { setBudget } from '@/lib/domain/budgeting';
 import { setNotes } from '@/lib/domain/notes';
 import { archiveHabit, linkHabit, unlinkHabit, updateHabit, type HabitPatch } from '@/lib/domain/habits';
@@ -75,6 +76,17 @@ async function runInverse(ops: Inverse[]): Promise<number> {
         else await admin().from('habit_day_times').upsert(o.row, { onConflict: 'habit_id,day' });
         break;
       case 'habit_link': if (o.linked) await linkHabit(o.habit_id, o.type, o.entity_id); else await unlinkHabit(o.habit_id, o.type, o.entity_id); break;
+      case 'pomodoro_clear': {
+        const doc = await getRun();
+        if (doc.timer && doc.timer.runId === o.run_id) await saveRun(null, doc.ver, `undo-${Date.now()}`);
+        break;
+      }
+      case 'pomodoro_restore': {
+        const doc = await getRun();
+        if (doc.timer && doc.timer.status !== 'done') throw new Error('Another timer is running now, so the stopped one was not brought back.');
+        await saveRun(o.timer, doc.ver, `undo-${Date.now()}`);
+        break;
+      }
       case 'budget': await setBudget(o.category_id, o.amount ?? 0); break;
       case 'event_remove': await deletePrimaryEvent(o.id); break;
       case 'event_update': await updatePrimaryEvent(o.id, o.input as Parameters<typeof updatePrimaryEvent>[1]); break;

@@ -24,6 +24,8 @@ export type Inverse =
   | { op: 'habit_day'; habit_id: string; date: string; value: number | null; note?: string | null }
   | { op: 'habit_day_time'; habit_id: string; day: string; row: Record<string, unknown> | null }
   | { op: 'habit_link'; habit_id: string; type: 'goal' | 'project' | 'task'; entity_id: string; linked: boolean }
+  | { op: 'pomodoro_clear'; run_id: string }
+  | { op: 'pomodoro_restore'; timer: Record<string, unknown> }
   | { op: 'budget'; category_id: string; amount: number | null }
   | { op: 'event_remove'; id: string }
   | { op: 'event_update'; id: string; input: Record<string, unknown> }
