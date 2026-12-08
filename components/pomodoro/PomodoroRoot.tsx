@@ -463,7 +463,7 @@ export function PomodoroRoot() {
               <div className="mt-3 space-y-3"><p className="text-sm text-white/90">All your sessions are done.</p><button type="button" onClick={() => closeRun()} className="rounded-full bg-white px-5 py-2 text-sm font-semibold" style={{ color: mem.c.ink }}>Close</button></div>
             ) : (
               <>
-                <div className="my-3 text-6xl font-black tracking-tight tabular-nums">{clock(mem.left)}</div>
+                <div className={`my-3 font-black tracking-tight tabular-nums ${mem.left >= 3_600_000 ? 'text-5xl' : 'text-6xl'}`}>{clock(mem.left)}</div>
                 <div className="mb-4 h-1.5 overflow-hidden rounded-full bg-white/25"><div className="h-full rounded-full bg-white" style={{ width: `${mem.pct * 100}%`, transition: 'width 0.3s linear' }} /></div>
                 {controls(false)}
                 {extras}
@@ -486,7 +486,7 @@ export function PomodoroRoot() {
             {!done && current.sub && timer.phase === 'work' && <p className="mb-6 text-base text-white/85 sm:text-lg">{current.sub}</p>}
             {done ? <button type="button" onClick={() => { closeRun(); setView('mini'); }} className="mt-8 rounded-full bg-white px-8 py-3 text-lg font-bold" style={{ color: mem.c.ink }}>Close</button> : (
               <>
-                <div className="my-4"><Ring size={300} stroke={14} pct={mem.pct} color={mem.c.accent}><span className="text-7xl font-black tracking-tight tabular-nums drop-shadow sm:text-8xl">{clock(mem.left)}</span></Ring></div>
+                <div className="my-4"><Ring size={300} stroke={14} pct={mem.pct} color={mem.c.accent}><span className={`font-black tracking-tight tabular-nums drop-shadow ${mem.left >= 3_600_000 ? 'text-5xl sm:text-6xl' : 'text-7xl sm:text-8xl'}`}>{clock(mem.left)}</span></Ring></div>
                 <div className="mb-8 flex items-center gap-2">
                   {(timer.cfg.repeats ? Array.from({ length: timer.cfg.repeats }, (_, i) => i + 1) : Array.from({ length: Math.max(4, timer.cycle) }, (_, i) => i + 1)).map((n) => (
                     <span key={n} className={`size-2.5 rounded-full ${n < timer.cycle || (n === timer.cycle && timer.phase === 'break') ? 'bg-white' : n === timer.cycle ? 'bg-white/90 ring-2 ring-white/50' : 'bg-white/30'}`} />

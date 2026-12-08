@@ -37,6 +37,7 @@ describe('pomodoro timer', () => {
     expect(s).toMatchObject({ actual_sec: 9 * 60, paused_sec: 3 * 60, pauses: 1, completed: false });
   });
   it('formats the clock', () => { expect(clock(25 * MIN)).toBe('25:00'); expect(clock(61_001)).toBe('01:02'); expect(clock(-5)).toBe('00:00'); });
+  it('shows hours once a timer is an hour or longer', () => { expect(clock(178 * MIN + 29_000)).toBe('2:58:29'); expect(clock(60 * MIN)).toBe('1:00:00'); expect(clock(59 * MIN + 59_001)).toBe('1:00:00'); expect(clock(3599_000)).toBe('59:59'); expect(clock(10 * 3600_000 + 5_000)).toBe('10:00:05'); });
 });
 
 describe('day summary', () => {
