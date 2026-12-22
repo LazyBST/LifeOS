@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extendWork, plannedEnd, planDuration, advance, breakNow, celebrationFor, extendBreak, phaseMs, planConfig, clock, elapsedMs, endInstant, pause, remainingMs, resume, segmentOf, startRun, summariseDay } from '@/lib/domain/pomodoro-math';
+import { extendWork, plannedEnd, planDuration, runStart, advance, breakNow, celebrationFor, extendBreak, phaseMs, planConfig, clock, elapsedMs, endInstant, pause, remainingMs, resume, segmentOf, startRun, summariseDay } from '@/lib/domain/pomodoro-math';
 
 const MIN = 60_000;
 const cfg = { workMin: 25, breakMin: 5, repeats: 2 };
@@ -190,5 +190,22 @@ describe('the predicted end of a run', () => {
     expect(startRun({ workMin: 25, breakMin: 5, repeats: 1 }, 123, 'r', 'x').startedAt).toBe(123);
     const next = advance(startRun({ workMin: 25, breakMin: 5, repeats: 2 }, 123, 'r', 'x'), 25 * MIN, 'Break').next;
     expect(next.startedAt).toBe(123);
+  });
+});
+
+describe('when a run started', () => {
+  it('is exact for a timer that remembers it, and for the first focus session of any timer', () => {
+    const t = startRun({ workMin: 25, breakMin: 5, repeats: 3 }, 1000, 'r', 'x');
+    expect(runStart(t)).toEqual({ at: 1000, exact: true });
+    const old = { ...t, startedAt: undefined, phaseStartedAt: 5000 };
+    expect(runStart(old)).toEqual({ at: 5000, exact: true });
+  });
+  it('is worked out from the sessions before for an older timer that is further along, and says it is an estimate', () => {
+    const t = startRun({ workMin: 50, breakMin: 10, repeats: 3 }, 0, 'r', 'x');
+    const old = { ...t, startedAt: undefined };
+    const third = { ...old, cycle: 3, phaseStartedAt: 120 * MIN }; // two full sessions of 50 + 10 behind it
+    expect(runStart(third)).toEqual({ at: 0, exact: false });
+    const inBreak = { ...old, cycle: 2, phase: 'break' as const, phaseStartedAt: 110 * MIN };
+    expect(runStart(inBreak)).toEqual({ at: 0, exact: false }); // 50+10 before, plus this session's 50 work
   });
 });

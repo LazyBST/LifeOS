@@ -70,6 +70,20 @@ export function plannedEnd(t: PomoTimer, now: number): number | null {
   return null;
 }
 
+/**
+ * When the run began. A timer started after this was added remembers it exactly. For an older one, the first focus session's
+ * own start is exact; later on it is worked out from the lengths of the sessions before (so "about", and off by any pauses
+ * or early breaks that happened).
+ */
+export function runStart(t: PomoTimer): { at: number; exact: boolean } {
+  if (typeof t.startedAt === 'number') return { at: t.startedAt, exact: true };
+  if (t.cycle <= 1 && t.phase === 'work' && !t.inserted) return { at: t.phaseStartedAt, exact: true };
+  let before = 0;
+  for (let c = 1; c < t.cycle; c++) { const st = t.cfg.plan?.length ? t.cfg.plan[Math.min(c, t.cfg.plan.length) - 1] : { workMin: t.cfg.workMin, breakMin: t.cfg.breakMin }; before += (st.workMin + st.breakMin) * MIN_MS; }
+  if (t.phase === 'break') before += stepOf(t).workMin * MIN_MS;
+  return { at: t.phaseStartedAt - before, exact: false };
+}
+
 /** How long a run of this setup takes from the first second to the last (no break after the last session); null when it never ends. */
 export function planDuration(cfg: PomoConfig): number | null {
   const end = plannedEnd(startRun(cfg, 0, 'preview', ''), 0);

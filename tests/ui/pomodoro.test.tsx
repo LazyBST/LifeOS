@@ -113,4 +113,19 @@ describe('PomodoroRoot', () => {
     fireEvent.click(screen.getByLabelText('Pause'));
     expect(screen.getByTestId('timeline').textContent).toMatch(/\(moves while paused\)/);
   });
+
+  it('shows the start for a timer that began before start times were saved: exact in the first session, "about" later', async () => {
+    const base = { runId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', cfg: { workMin: 25, breakMin: 5, repeats: 4 }, phase: 'work', pausedAt: null, pausedMs: 0, pauses: 0, label: 'x', status: 'running' };
+    server.timer = { ...base, cycle: 1, phaseStartedAt: Date.now() - 5 * 60_000 }; server.ver = 1;
+    render(<PomodoroRoot />);
+    await act(async () => {});
+    fireEvent.click(await screen.findByLabelText('Open the timer'));
+    expect((await screen.findByTestId('timeline')).textContent).toMatch(/^Started \d{1,2}:\d{2} (am|pm) · ends about/);
+    cleanup(); localStorage.clear();
+    server.timer = { ...base, cycle: 3, phaseStartedAt: Date.now() - 5 * 60_000 }; server.ver = 2;
+    render(<PomodoroRoot />);
+    await act(async () => {});
+    fireEvent.click(await screen.findByLabelText('Open the timer'));
+    expect((await screen.findByTestId('timeline')).textContent).toMatch(/^Started about \d{1,2}:\d{2} (am|pm) · ends about/);
+  });
 });

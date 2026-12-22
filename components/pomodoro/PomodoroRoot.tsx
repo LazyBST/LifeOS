@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { getCalendarWeekAction } from '@/app/actions/calweek';
 import { logPomodoroSegmentAction } from '@/app/actions/pomodoro';
 import { PomoSync, type Api, type Doc } from '@/lib/pomodoro-sync';
-import { advance, plannedEnd, planDuration, breakNow, settle, celebrationFor, clock, elapsedMs, extendBreak, extendWork, pause, phaseMs, planConfig, remainingMs, resume, segmentOf, type SettleStep, startRun, stepOf, type Celebration as CelebrationKind, type CelebrationMode, type PomoConfig, type PomoStep, type PomoTimer, type Segment } from '@/lib/domain/pomodoro-math';
+import { advance, plannedEnd, runStart, planDuration, breakNow, settle, celebrationFor, clock, elapsedMs, extendBreak, extendWork, pause, phaseMs, planConfig, remainingMs, resume, segmentOf, type SettleStep, startRun, stepOf, type Celebration as CelebrationKind, type CelebrationMode, type PomoConfig, type PomoStep, type PomoTimer, type Segment } from '@/lib/domain/pomodoro-math';
 import { istDate, istParts } from '@/lib/time';
 import { weekStart } from '@/lib/domain/lifecal-math';
 import type { WeekBlock } from '@/lib/domain/calweek';
@@ -404,7 +404,7 @@ export function PomodoroRoot() {
   const endAt = timer && !done ? plannedEnd(timer, now) : null;
   const timeline = timer && !done ? (
     <div data-testid="timeline" className="mb-3 text-[12px] tabular-nums text-white/80">
-      {timer.startedAt ? `Started ${tm(timer.startedAt)} · ` : ''}{endAt !== null ? `ends about ${tm(endAt)}${paused ? ' (moves while paused)' : ''}` : 'no end, it runs until you stop it'}
+      {(() => { const st = runStart(timer); return `Started ${st.exact ? '' : 'about '}${tm(st.at)} · `; })()}{endAt !== null ? `ends about ${tm(endAt)}${paused ? ' (moves while paused)' : ''}` : 'no end, it runs until you stop it'}
     </div>
   ) : null;
   // desktop: stacked above the chat icon (same size); with the chat open, left of the chat window
