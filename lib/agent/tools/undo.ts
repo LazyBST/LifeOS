@@ -45,7 +45,7 @@ function habitPatch(h: Habit): HabitPatch {
   return {
     name: h.name, emoji: h.emoji, time_of_day: h.time_of_day, kind: h.kind, target_value: h.target_value,
     unit: h.unit, days_of_week: h.days_of_week, reminder_time: h.reminder_time, area_id: h.area_id,
-    goal_id: h.goal_id, archived_at: h.archived_at,
+    goal_id: h.goal_id, archived_at: h.archived_at, start_time: h.start_time ?? null, end_time: h.end_time ?? null,
   };
 }
 

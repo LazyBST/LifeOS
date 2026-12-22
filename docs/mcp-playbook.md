@@ -27,7 +27,9 @@ For each common thing you say, which tools to call and in what order. The full l
 |---|---|
 | "Skip the gym and mark all morning habits missed" | `habit_skip(ref="gym")`, then `habit_bulk_update(time_of_day="morning", action="miss")` preview, then `apply: true` |
 | "Skip all morning habits today" | `habit_bulk_update(time_of_day="morning", action="skip")` preview, then `apply: true` |
-| "Move the stretching habit to 6 pm today" | `habit_reschedule_instance(ref, date=today, start="18:00")` |
+| "Move the stretching habit to 6 pm today" | `habit_reschedule_instance(ref, date=today, start="18:00")` (that one day only) |
+| "Change the gym habit's usual time to 6 pm" / "move it to the evening" | `habit_update(ref="gym", start_time="18:00", end_time="19:00")` and/or `time_of_day="evening"` (or `time_of_day_from_start=true`). It applies from today on; past days keep their times and check-ins |
+| "This habit no longer has a set time" | `habit_update(ref, clear_times=true)` |
 | "How consistent was I with reading this month?" | `habit_history(ref="reading", from="2026-12-01")` |
 | "Bring back the meditation habit" | `habit_unarchive(name="meditation")` |
 | "Attach gym to my fitness goal" | `goal_link_habit(habit_ref="gym", ref="fitness")` |

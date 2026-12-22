@@ -102,7 +102,7 @@ Example: `habit_create({"name":"Deel"})`
 
 ### `habit_update`
 
-Update a habit found by name: cadence, target, reminder time, Area/goal link, or archive it.
+Update a habit found by name: cadence, target, reminder time, Area/goal link, archive it, its usual start and end time, or move it between morning, afternoon and evening. A change applies from now on: check-ins and the times of days already gone are not touched. (To change one day only, use habit_reschedule_instance.)
 
 | Parameter | Type | Required | Meaning |
 |---|---|---|---|
@@ -118,6 +118,10 @@ Update a habit found by name: cadence, target, reminder time, Area/goal link, or
 | `area` | string |  |  |
 | `goal_ref` | string |  |  |
 | `archived` | boolean |  |  |
+| `start_time` | string |  | the habit's usual start time from now on, HH:MM. Days already gone keep the time they had. |
+| `end_time` | string |  | the habit's usual end time from now on, HH:MM |
+| `clear_times` | boolean |  | true = the habit no longer has a usual start and end time (past days keep theirs) |
+| `time_of_day_from_start` | boolean |  | true = also put the habit in morning (before 12:00), afternoon (12:00 to 17:00) or evening (after) according to start_time |
 
 Example: `habit_update({"ref":"Deel"})`
 

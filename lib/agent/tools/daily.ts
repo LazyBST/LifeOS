@@ -25,7 +25,7 @@ import {
   createReminder, listReminders, cancelReminder,
 } from '@/lib/domain/reminders';
 import {
-  createHabit, updateHabit, getHabit, checkinHabit, habitStatuses, type HabitPatch,
+  createHabit, updateHabit, getHabit, checkinHabit, habitStatuses, freezePastDayTimes, type HabitPatch,
 } from '@/lib/domain/habits';
 import { getJournal, writeJournal } from '@/lib/domain/journal';
 import type { Reminder, UUID } from '@/lib/types/db';
@@ -257,11 +257,15 @@ const habitUpdateSchema = z.object({
   area: z.string().optional(),
   goal_ref: z.string().optional(),
   archived: z.boolean().optional(),
+  start_time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM, 24-hour, India time').optional().describe("the habit's usual start time from now on, HH:MM. Days already gone keep the time they had."),
+  end_time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM, 24-hour, India time').optional().describe("the habit's usual end time from now on, HH:MM"),
+  clear_times: z.boolean().optional().describe('true = the habit no longer has a usual start and end time (past days keep theirs)'),
+  time_of_day_from_start: z.boolean().optional().describe('true = also put the habit in morning (before 12:00), afternoon (12:00 to 17:00) or evening (after) according to start_time'),
 });
 
 const habitUpdate: ToolDef<typeof habitUpdateSchema> = {
   name: 'habit_update',
-  description: 'Update a habit found by name: cadence, target, reminder time, Area/goal link, or archive it.',
+  description: "Update a habit found by name: cadence, target, reminder time, Area/goal link, archive it, its usual start and end time, or move it between morning, afternoon and evening. A change applies from now on: check-ins and the times of days already gone are not touched. (To change one day only, use habit_reschedule_instance.)",
   schema: habitUpdateSchema,
   part: 2,
   handler: async (input, ctx) => {
@@ -277,10 +281,21 @@ const habitUpdate: ToolDef<typeof habitUpdateSchema> = {
       goal_id = r.id;
     }
 
+    if (input.clear_times && (input.start_time || input.end_time)) return { message: 'Either give a new time or clear it, not both.' };
+    const start = input.start_time ?? before.start_time?.slice(0, 5) ?? null;
+    const end = input.end_time ?? (input.start_time ? null : before.end_time?.slice(0, 5) ?? null);
+    if (input.end_time && !start) return { message: 'An end time needs a start time. Give start_time too.' };
+    if (end && start && end <= start) return { message: 'The end must be after the start.' };
+    const timeChange = input.clear_times || input.start_time !== undefined || input.end_time !== undefined;
+    // clearing a time must not make past days lose theirs: freeze them first (a changed time is frozen by updateHabit itself)
+    if (input.clear_times && before.start_time) await freezePastDayTimes(before.id, before.start_time, before.end_time ?? null, istDate(ctx.now));
+    const group = input.time_of_day ?? (input.time_of_day_from_start && input.start_time ? (input.start_time < '12:00' ? 'morning' : input.start_time < '17:00' ? 'afternoon' : 'evening') : undefined);
+
     const patch: HabitPatch = {
       name: input.name,
       emoji: input.emoji,
-      time_of_day: input.time_of_day,
+      time_of_day: group,
+      ...(timeChange ? (input.clear_times ? { start_time: null, end_time: null } : { start_time: start, end_time: end }) : {}),
       kind: input.kind,
       target_value: input.target_value,
       unit: input.unit,
@@ -291,8 +306,9 @@ const habitUpdate: ToolDef<typeof habitUpdateSchema> = {
       archived_at: input.archived === undefined ? undefined : input.archived ? new Date().toISOString() : null,
     };
     const after = await updateHabit(before.id, patch);
+    const when = timeChange ? (input.clear_times ? ' It no longer has a usual time' : ` Its usual time is now ${start}${end ? `–${end}` : ''}`) + ' from today on; past days are untouched.' : '';
     return {
-      message: `Updated habit "${after.name}".`,
+      message: `Updated habit "${after.name}".${group ? ` Now in the ${group}.` : ''}${when}`,
       cards: [{ kind: 'habit', title: after.name, href: '/habits' }],
       touched: [{ type: 'habit', id: after.id, title: after.name }],
       data: { before, after },
