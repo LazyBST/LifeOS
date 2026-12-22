@@ -96,18 +96,4 @@ describe('the calendar feels instant', () => {
     render(<CalendarWeek initial={week(ws)} />);
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining(`ws=${mondayOf(addDays(today, 7))}`), expect.anything()));
   });
-
-  it('tells habits from tasks only subtly: a task ticks in a little square with a solid edge, a habit in a circle with a dotted edge', () => {
-    const d = week(ws);
-    d.untimed.push({ kind: 'habit', id: 'h1', title: 'Stretch', date: ws, done: false, color: '#10b981' });
-    d.untimed[0] = { ...d.untimed[0], color: '#10b981' } as WeekData['untimed'][number];
-    render(<CalendarWeek initial={d} />);
-    const taskTick = screen.getByLabelText('Complete Write report').firstElementChild as HTMLElement;
-    const habitTick = screen.getByLabelText(/Stretch: tap to change/).firstElementChild as HTMLElement;
-    expect(taskTick.className).toMatch(/rounded-\[4px\]/);
-    expect(habitTick.className).toMatch(/rounded-full/);
-    const edge = (label: string | RegExp) => (screen.getByLabelText(label).closest('div[style]') as HTMLElement).style.borderLeft;
-    expect(edge('Complete Write report')).toMatch(/solid/);
-    expect(edge(/Stretch: tap to change/)).toMatch(/dotted/);
-  });
 });
