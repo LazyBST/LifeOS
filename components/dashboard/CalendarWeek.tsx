@@ -2,7 +2,6 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { getCalendarWeekAction } from '@/app/actions/calweek';
 import { syncGoogleNowAction, syncTodayAction } from '@/app/actions/google';
 import { moveHabitOccurrenceAction, setHabitDayAction, setHabitDayTimeAction } from '@/app/actions/habits';
 import { nextMark, type DayMark } from '@/lib/domain/habit-state';
@@ -87,12 +86,17 @@ function ActionMenu({ m, onClose, onAct }: { m: MenuTarget; onClose: () => void;
 }
 
 /** Your own calendar: week or day, with Google events, timed tasks, habit time blocks, and goals/projects as bars. */
-export function CalendarWeek() {
+export function CalendarWeek({ initial = null }: { initial?: WeekData | null } = {}) {
   const today = istDate();
   const [mode, setMode] = useState<'week' | 'day'>('week');
   const [focus, setFocus] = useState(today);
   const ws = mondayOf(focus);
-  const [raw, setData] = useState<WeekData | null>(null);
+  const wsRef = useRef(ws);
+  wsRef.current = ws;
+  // come back to the day you were looking at (after a reload or a visit to another page)
+  useEffect(() => { try { const f = sessionStorage.getItem('lifeos:cal:focus'); if (f && /^\d{4}-\d{2}-\d{2}$/.test(f) && f !== istDate()) setFocus(f); } catch {} }, []);
+  useEffect(() => { try { sessionStorage.setItem('lifeos:cal:focus', focus); } catch {} }, [focus]);
+  const [raw, setData] = useState<WeekData | null>(initial);
   const [show, setShowState] = useState<CalShow>('all');
   useEffect(() => { try { const v = localStorage.getItem('lifeos:cal:show'); if (v === 'done' || v === 'hide-missed') setShowState(v); } catch {} }, []);
   const setShow = (v: CalShow) => { setShowState(v); try { localStorage.setItem('lifeos:cal:show', v); } catch {} };
@@ -129,17 +133,53 @@ export function CalendarWeek() {
   useEffect(() => { try { const m = localStorage.getItem('lifeos:cal:mode'); if (m === 'day' || m === 'week') setMode(m); else if (window.innerWidth < 768) setMode('day'); } catch {} }, []);
   const chooseMode = (m: 'week' | 'day') => { setMode(m); try { localStorage.setItem('lifeos:cal:mode', m); } catch {} };
 
-  const load = useCallback(async (w: string) => {
-    setLoading(true);
-    const r = await getCalendarWeekAction(w);
-    setLoading(false);
-    if (!r.ok) { toast.error(r.error); return; }
-    setData(r.data);
+  // weeks already seen are kept, so going back and forth is instant; a fresh copy is always fetched behind them
+  const cache = useRef(new Map<string, WeekData>(initial ? [[initial.weekStart, initial]] : []));
+  const seq = useRef(0); // a newer request makes older ones stale
+  const pending = useRef(0); // edits being saved: a refresh finishing meanwhile is not shown, so it cannot undo what you just did
+  const fetchWeek = useCallback(async (w: string): Promise<WeekData | null> => {
+    try {
+      const res = await fetch(`/api/calendar/week?ws=${w}`, { cache: 'no-store' });
+      const j = (await res.json()) as { ok: boolean; data?: WeekData; error?: string };
+      if (!j.ok || !j.data) { toast.error(j.error ?? 'Could not load the calendar.'); return null; }
+      cache.current.set(w, j.data);
+      return j.data;
+    } catch { toast.error('Could not reach the server.'); return null; }
   }, []);
-  useEffect(() => { void load(ws); }, [ws, load]);
+  /** Show a week. Silent means: keep what is on screen and swap in the fresh copy when it arrives, with no loading label. */
+  const load = useCallback(async (w: string, silent = false) => {
+    const mine = ++seq.current;
+    let spinner = false;
+    if (!silent) {
+      const hit = cache.current.get(w);
+      if (hit) setData(hit); else { spinner = true; setLoading(true); }
+    }
+    const d = await fetchWeek(w);
+    if (spinner) setLoading(false);
+    if (!d || mine !== seq.current || pending.current > 0) return;
+    setData(d);
+    // the neighbouring weeks, fetched quietly, so the arrows answer at once
+    if (!silent) setTimeout(() => { for (const n of [addDays(w, -7), addDays(w, 7)]) if (!cache.current.has(n)) void fetchWeek(n); }, 700);
+  }, [fetchWeek]);
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current && initial && initial.weekStart === ws) { first.current = false; return; } // the server already sent this week
+    first.current = false;
+    void load(ws);
+  }, [ws, load, initial]);
+
+  /** Run an edit: what you changed stays on screen, and one quiet refresh follows when every pending edit is saved. */
+  async function edit(work: () => Promise<void>) {
+    pending.current += 1; seq.current += 1;
+    try { await work(); } finally {
+      pending.current -= 1;
+      if (pending.current === 0) void load(wsRef.current, true);
+    }
+  }
+  const local = (fn: (d: WeekData) => WeekData) => setData((d) => (d ? fn(d) : d));
   // anything created or changed in the app (tasks, chat) shows up right away; also refresh on returning to the tab
   useEffect(() => {
-    const again = () => { if (document.visibilityState === 'visible') void load(ws); };
+    const again = () => { if (document.visibilityState === 'visible') void load(ws, true); };
     window.addEventListener('lifeos:changed', again);
     window.addEventListener('focus', again);
     document.addEventListener('visibilitychange', again);
@@ -152,7 +192,8 @@ export function CalendarWeek() {
     if (!r.ok) toast.error(r.error);
     else if (r.data.calendar.errors.length) toast.error(r.data.calendar.errors.join(' · '));
     else toast.success(`Synced: ${r.data.calendar.cached} calendar events stored${r.data.calendar.changed ? `, ${r.data.calendar.changed} changed` : ''}.`);
-    await load(ws);
+    await load(ws, true);
+    setLoading(false);
   }
 
   async function syncTodayNow() {
@@ -161,8 +202,21 @@ export function CalendarWeek() {
     if (!r.ok) toast.error(r.error);
     else if (r.data.errors.length) toast.error(r.data.errors.join(' · '));
     else toast.success(`Today synced both ways: ${r.data.pulled} from Google${r.data.removed ? `, ${r.data.removed} removed` : ''}, ${r.data.pushed} sent to Google${r.data.failed ? `, ${r.data.failed} failed` : ''}.`);
-    await load(ws);
+    await load(ws, true);
+    setLoading(false);
   }
+
+  const QUIET = { quiet: true } as const; // the calendar shows each change itself, so the server does not re-draw the page behind it
+  /** the same change on a task wherever it is drawn: its block and its all-day line */
+  const markTask = (id: string, patch: { done: boolean }) => local((d) => ({ ...d, blocks: d.blocks.map((x) => (x.id === id && x.kind === 'task' ? { ...x, ...patch } : x)), untimed: d.untimed.map((x) => (x.kind === 'task' && x.id === id ? { ...x, ...patch } : x)) }));
+  const markHabit = (id: string, date: string, mark: DayMark) => {
+    const flags = { done: mark === 'done', missed: mark === 'missed', skipped: mark === 'skipped' };
+    local((d) => ({
+      ...d,
+      blocks: d.blocks.map((x) => (x.kind === 'habit' && x.habit && x.habit.id === id && x.habit.date === date ? { ...x, done: flags.done, habit: { ...x.habit, missed: flags.missed, skipped: flags.skipped } } : x)),
+      untimed: d.untimed.map((x) => (x.kind === 'habit' && x.id === id && x.date === date ? { ...x, ...flags } : x)),
+    }));
+  };
 
   /** A block was dragged (moved) or its bottom edge pulled (resized): save the new time to wherever it lives. */
   async function moveBlock(b: WeekBlock, date: string, startMin: number, endMin: number) {
@@ -171,69 +225,84 @@ export function CalendarWeek() {
     const targetDay = date;
     if (habitDay) date = habitDay; // for the preview below the block stays on its own day until the move is saved
     const start = istInstant(date, hhmm).toISOString(), end = istInstant(date, hhmmEnd).toISOString();
-    setData((d) => d && { ...d, blocks: d.blocks.map((x) => (x.id === b.id ? { ...x, start, end } : x)) });
-    if (b.kind === 'event' && b.event) {
-      if (!b.event.canEdit) { toast.error('This event is read-only.'); await load(ws); return; }
-      const r = await updateEventAction(b.event.id, { summary: b.event.summary, description: b.event.description, location: b.event.location, allDay: false, start, end });
-      if (!r.ok) toast.error(r.error);
-      else toast.success('Event moved on Google Calendar.', r.data.logId ? { duration: 10000, action: { label: 'Undo', onClick: async () => { const u = await undoEventEditAction(r.data.logId!); if (u.ok) toast.success(u.data); else toast.error(u.error); await load(ws); } } } : undefined);
-    } else if (b.kind === 'task') {
-      const r = await updateTaskAction(b.id, { due_date: date, due_at: start, duration_min: endMin - startMin });
-      if (!r.ok) toast.error(r.error);
-    } else if (b.kind === 'habit' && b.habit) {
-      if (targetDay !== b.habit.date) {
-        // dropped on another day: that day gets it, this day is skipped, so a 3-times-a-week habit still counts 3
-        const r = await moveHabitOccurrenceAction(b.habit.id, b.habit.date, targetDay, hhmm, hhmmEnd);
+    await edit(async () => {
+      local((d) => ({ ...d, blocks: d.blocks.map((x) => (x.id === b.id ? { ...x, start, end } : x)) }));
+      if (b.kind === 'event' && b.event) {
+        if (!b.event.canEdit) { toast.error('This event is read-only.'); return; }
+        const r = await updateEventAction(b.event.id, { summary: b.event.summary, description: b.event.description, location: b.event.location, allDay: false, start, end }, QUIET);
         if (!r.ok) toast.error(r.error);
-        else toast.success(`${b.title} moved to ${targetDay}. ${b.habit.date} counts as skipped, so your streak is safe.`);
-      } else {
-        // only this day moves: other days keep the habit's own time, and past days keep what they had
-        const r = await setHabitDayTimeAction(b.habit.id, b.habit.date, hhmm, hhmmEnd);
+        else toast.success('Event moved on Google Calendar.', r.data.logId ? { duration: 10000, action: { label: 'Undo', onClick: async () => { await edit(async () => { const u = await undoEventEditAction(r.data.logId!, QUIET); if (u.ok) toast.success(u.data); else toast.error(u.error); }); } } } : undefined);
+      } else if (b.kind === 'task') {
+        const r = await updateTaskAction(b.id, { due_date: date, due_at: start, duration_min: endMin - startMin }, QUIET);
         if (!r.ok) toast.error(r.error);
-        else toast.success(`${b.title} moved to ${hhmm}–${hhmmEnd} for ${b.habit.date} only.`);
+      } else if (b.kind === 'habit' && b.habit) {
+        if (targetDay !== b.habit.date) {
+          // dropped on another day: that day gets it, this day is skipped, so a 3-times-a-week habit still counts 3
+          const r = await moveHabitOccurrenceAction(b.habit.id, b.habit.date, targetDay, hhmm, hhmmEnd, QUIET);
+          if (!r.ok) toast.error(r.error);
+          else toast.success(`${b.title} moved to ${targetDay}. ${b.habit.date} counts as skipped, so your streak is safe.`);
+        } else {
+          // only this day moves: other days keep the habit's own time, and past days keep what they had
+          const r = await setHabitDayTimeAction(b.habit.id, b.habit.date, hhmm, hhmmEnd, QUIET);
+          if (!r.ok) toast.error(r.error);
+          else toast.success(`${b.title} moved to ${hhmm}–${hhmmEnd} for ${b.habit.date} only.`);
+        }
       }
-    }
-    await load(ws);
+    });
   }
 
   async function menuAct(m: MenuTarget, a: MenuAction) {
     setMenu(null);
     if (a === 'tomorrow' && m.kind === 'habit') {
-      const r = await moveHabitOccurrenceAction(m.id, m.date, addDays(m.date, 1));
-      if (!r.ok) toast.error(r.error);
-      else toast.success(`${m.title} moved to tomorrow. Today counts as skipped, so your streak is safe.`);
-      await load(ws);
+      await edit(async () => {
+        const r = await moveHabitOccurrenceAction(m.id, m.date, addDays(m.date, 1), undefined, undefined, QUIET);
+        if (!r.ok) toast.error(r.error);
+        else toast.success(`${m.title} moved to tomorrow. Today counts as skipped, so your streak is safe.`);
+      });
       return;
     }
     if (a === 'tomorrow' && m.start) {
       // the same time tomorrow: IST has no daylight saving, so a day is always 24 hours
       const from = { due_date: m.date, due_at: m.start };
       const to = { due_date: addDays(m.date, 1), due_at: new Date(Date.parse(m.start) + 86_400_000).toISOString() };
-      const r = await updateTaskAction(m.id, to);
-      if (!r.ok) toast.error(r.error);
-      else toast.success(`Moved ${m.title} to tomorrow, same time.`, { duration: 8000, action: { label: 'Undo', onClick: async () => { const u = await updateTaskAction(m.id, from); if (!u.ok) toast.error(u.error); await load(ws); } } });
-      await load(ws);
+      await edit(async () => {
+        local((d) => ({ ...d, blocks: d.blocks.map((x) => (x.id === m.id && x.kind === 'task' ? { ...x, start: to.due_at, end: new Date(Date.parse(x.end) + 86_400_000).toISOString() } : x)) }));
+        const r = await updateTaskAction(m.id, to, QUIET);
+        if (!r.ok) toast.error(r.error);
+        else toast.success(`Moved ${m.title} to tomorrow, same time.`, { duration: 8000, action: { label: 'Undo', onClick: async () => { await edit(async () => { const u = await updateTaskAction(m.id, from, QUIET); if (!u.ok) toast.error(u.error); }); } } });
+      });
       return;
     }
-    const r = m.kind === 'habit'
-      ? await setHabitDayAction(m.id, m.date, a === 'toggle-task' || a === 'tomorrow' ? 'clear' : a)
-      : m.done ? await reopenTaskAction(m.id) : await completeTaskAction(m.id);
-    if (!r.ok) toast.error(r.error);
-    await load(ws);
+    await edit(async () => {
+      if (m.kind === 'habit') {
+        const state = a === 'toggle-task' || a === 'tomorrow' ? 'clear' : a;
+        markHabit(m.id, m.date, state === 'clear' ? 'none' : state);
+        const r = await setHabitDayAction(m.id, m.date, state, QUIET);
+        if (!r.ok) toast.error(r.error);
+      } else {
+        markTask(m.id, { done: !m.done });
+        const r = m.done ? await reopenTaskAction(m.id, QUIET) : await completeTaskAction(m.id, QUIET);
+        if (!r.ok) toast.error(r.error);
+      }
+    });
   }
 
   async function toggleTask(id: string, done: boolean) {
-    const r = done ? await reopenTaskAction(id) : await completeTaskAction(id);
-    if (!r.ok) toast.error(r.error);
-    await load(ws);
+    await edit(async () => {
+      markTask(id, { done: !done });
+      const r = done ? await reopenTaskAction(id, QUIET) : await completeTaskAction(id, QUIET);
+      if (!r.ok) toast.error(r.error);
+    });
   }
 
   /** the one circle: done, then missed, then skipped, then back to nothing */
   async function cycleHabit(habitId: string, date: string, mark: DayMark) {
     const next = nextMark(mark);
-    const r = await setHabitDayAction(habitId, date, next === 'none' ? 'clear' : next);
-    if (!r.ok) toast.error(r.error);
-    await load(ws);
+    await edit(async () => {
+      markHabit(habitId, date, next);
+      const r = await setHabitDayAction(habitId, date, next === 'none' ? 'clear' : next, QUIET);
+      if (!r.ok) toast.error(r.error);
+    });
   }
 
   const step = mode === 'day' ? 1 : 7;
@@ -261,6 +330,16 @@ export function CalendarWeek() {
     const want = a.y - ((a.min - startH * 60) / 60) * row;
     el.scrollTop += top - want;
   }, [row, startH]);
+  // remember where you scrolled to (per page and per widget), so a reload or a visit elsewhere does not throw you back to the top
+  const scrollKey = initial ? 'lifeos:cal:scroll:page' : 'lifeos:cal:scroll:widget';
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    let raf = 0;
+    const onScroll = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { try { sessionStorage.setItem(scrollKey, String(Math.round(el.scrollTop))); } catch {} }); };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => { el.removeEventListener('scroll', onScroll); cancelAnimationFrame(raf); };
+  }, [scrollKey]);
   // on first showing, scroll so the current time sits in the middle of the view
   const centred = useRef(false);
   useLayoutEffect(() => {
@@ -268,6 +347,8 @@ export function CalendarWeek() {
     const grid = el?.querySelector('[data-timegrid]') as HTMLElement | null;
     if (centred.current || !el || !grid || !data) return;
     centred.current = true;
+    const saved = (() => { try { const v = sessionStorage.getItem(scrollKey); return v === null ? null : Number(v); } catch { return null; } })();
+    if (saved !== null && Number.isFinite(saved)) { el.scrollTop = saved; return; } // back where you were
     const p = istParts();
     const nowMin = p.hour * 60 + p.minute;
     const gridTop = grid.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
@@ -443,7 +524,7 @@ export function CalendarWeek() {
         </div>
       </div>
       {menu && <ActionMenu m={menu} onClose={() => setMenu(null)} onAct={(a) => void menuAct(menu, a)} />}
-      <EventDialog target={dialog} onClose={() => setDialog(null)} onChanged={() => void load(ws)} />
+      <EventDialog target={dialog} onClose={() => setDialog(null)} onChanged={() => void load(ws, true)} />
     </div>
   );
 }

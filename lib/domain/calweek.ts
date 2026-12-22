@@ -20,14 +20,25 @@ export async function weekData(weekStart: string): Promise<WeekData> {
   const weekEnd = addDays(weekStart, 6);
   const from = istInstant(weekStart, '00:00').toISOString();
   const to = istInstant(addDays(weekStart, 7), '00:00').toISOString();
+  // everything that does not depend on anything else starts now, so the database is asked once, not one question after another
+  const connectedP = isGoogleConnected();
+  const areaP = listAreas().catch(() => []);
+  const dueP = admin().from('tasks').select('id,title,due_date,status,area_id').is('deleted_at', null).is('due_at', null).gte('due_date', weekStart).lte('due_date', weekEnd).limit(300);
+  const habitsP = Promise.all([
+    listHabits(),
+    admin().from('habit_checkins').select('habit_id,checkin_date,value').gte('checkin_date', weekStart).lte('checkin_date', weekEnd),
+    habitDayTimes(weekStart, weekEnd),
+  ]);
+  habitsP.catch(() => undefined); // read inside the try below; this only keeps an early failure from being reported twice
+  const stateP = admin().from('calendar_sync_state').select('last_error,last_ok_at,cached_events').maybeSingle();
   const loadEvents = async () => {
-    if (!(await isGoogleConnected())) return { data: [], error: null }; // not connected: the events cached earlier are hidden
+    if (!(await connectedP)) return { data: [], error: null }; // not connected: the events cached earlier are hidden
     const hide = await hiddenFromIso();
     const q = (cols: string) => { const b = admin().from('calendar_events').select(cols).lt('starts_at', to).gte('ends_at', from).limit(300); return hide ? b.lt('starts_at', hide) : b; };
     const full = await q('google_event_id,summary,starts_at,ends_at,all_day,description,location,recurring,can_edit');
     return full.error ? await q('google_event_id,summary,starts_at,ends_at,all_day') : full; // migration 0011 not run yet
   };
-  const areaList = await listAreas().catch(() => []);
+  const areaList = await areaP;
   const areaHex = new Map(areaList.map((a) => [a.id, areaColor(a)]));
   const areaName = new Map(areaList.map((a) => [a.id, a.name]));
   const [ev, tasks, goals, projects] = await Promise.all([
@@ -64,16 +75,12 @@ export async function weekData(weekStart: string): Promise<WeekData> {
 
   // untimed tasks due that day, and every habit due that day (timed ones become blocks)
   const untimed: UntimedItem[] = [];
-  const dueTasks = await admin().from('tasks').select('id,title,due_date,status,area_id').is('deleted_at', null).is('due_at', null).gte('due_date', weekStart).lte('due_date', weekEnd).limit(300);
+  const dueTasks = await dueP;
   for (const t of (dueTasks.data ?? []) as { id: string; title: string; due_date: string; status: string; area_id: string | null }[]) {
     untimed.push({ kind: 'task', color: t.area_id ? areaHex.get(t.area_id) : undefined, id: t.id, title: t.title, date: t.due_date, done: t.status === 'done', href: `/tasks/${t.id}` });
   }
   try {
-    const [habits, checks, dayTimes] = await Promise.all([
-      listHabits(),
-      admin().from('habit_checkins').select('habit_id,checkin_date,value').gte('checkin_date', weekStart).lte('checkin_date', weekEnd),
-      habitDayTimes(weekStart, weekEnd),
-    ]);
+    const [habits, checks, dayTimes] = await habitsP;
     const override = new Map(dayTimes.map((o) => [`${o.habit_id}|${o.day}`, o]));
     const value = new Map(((checks.data ?? []) as { habit_id: string; checkin_date: string; value: number }[]).map((c) => [`${c.habit_id}|${c.checkin_date}`, Number(c.value)]));
     for (let i = 0; i < 7; i++) {
@@ -94,7 +101,7 @@ export async function weekData(weekStart: string): Promise<WeekData> {
     }
   } catch { /* habits are optional on this view */ }
 
-  const { data: st } = await admin().from('calendar_sync_state').select('last_error,last_ok_at,cached_events').maybeSingle();
-  const sync = st && (await isGoogleConnected()) ? { error: (st.last_error as string | null) ?? null, okAt: (st.last_ok_at as string | null) ?? null, cached: Number(st.cached_events ?? 0) } : null;
+  const { data: st } = await stateP;
+  const sync = st && (await connectedP) ? { error: (st.last_error as string | null) ?? null, okAt: (st.last_ok_at as string | null) ?? null, cached: Number(st.cached_events ?? 0) } : null;
   return { weekStart, blocks, allDay, bars, untimed, sync };
 }

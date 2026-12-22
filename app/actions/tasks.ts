@@ -1,6 +1,10 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+/** Pass { quiet: true } when the caller already shows the change itself (the calendar does): then the page is not re-rendered on the server. */
+export type SaveOptions = { quiet?: boolean };
+const refresh = (opts?: SaveOptions) => { if (!opts?.quiet) revalidatePath('/', 'layout'); };
+
 import { requireUser } from '@/lib/auth';
 import { type ActionResult, run } from './_result';
 import {
@@ -101,29 +105,29 @@ export async function createTaskAction(input: TaskInput): Promise<ActionResult<T
   });
 }
 
-export async function updateTaskAction(id: string, patch: TaskPatch): Promise<ActionResult<Task>> {
+export async function updateTaskAction(id: string, patch: TaskPatch, opts?: SaveOptions): Promise<ActionResult<Task>> {
   return run(async () => {
     await requireUser();
     const task = await updateTask(id, patch);
-    revalidatePath('/', 'layout');
+    refresh(opts);
     return task;
   });
 }
 
-export async function completeTaskAction(id: string): Promise<ActionResult<Task>> {
+export async function completeTaskAction(id: string, opts?: SaveOptions): Promise<ActionResult<Task>> {
   return run(async () => {
     await requireUser();
     const task = await completeTask(id);
-    revalidatePath('/', 'layout');
+    refresh(opts);
     return task;
   });
 }
 
-export async function reopenTaskAction(id: string): Promise<ActionResult<Task>> {
+export async function reopenTaskAction(id: string, opts?: SaveOptions): Promise<ActionResult<Task>> {
   return run(async () => {
     await requireUser();
     const task = await reopenTask(id);
-    revalidatePath('/', 'layout');
+    refresh(opts);
     return task;
   });
 }

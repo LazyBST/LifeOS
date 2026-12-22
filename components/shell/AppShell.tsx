@@ -9,8 +9,8 @@ import { PomodoroRoot } from '@/components/pomodoro/PomodoroRoot';
  * chat panel. Fetches the Areas once here so both nav variants share the
  * same list.
  */
-export async function AppShell({ children }: { children: React.ReactNode }) {
-  const areas = await listAreas();
+export async function AppShell({ children, areas: given }: { children: React.ReactNode; areas?: Awaited<ReturnType<typeof listAreas>> }) {
+  const areas = given ?? (await listAreas());
   const navAreas: NavArea[] = areas.map((area) => ({
     id: area.id,
     name: area.name,

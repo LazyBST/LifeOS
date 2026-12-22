@@ -44,13 +44,13 @@ export function EventDialog({ target, onClose, onChanged }: { target: DialogTarg
   const set = (p: Partial<Form>) => setF({ ...f, ...p });
 
   const done = (msg: string, logId: number | null) => {
-    toast.success(msg, logId ? { duration: 10000, action: { label: 'Undo', onClick: async () => { const u = await undoEventEditAction(logId); if (u.ok) toast.success(u.data); else toast.error(u.error); onChanged(); } } } : undefined);
+    toast.success(msg, logId ? { duration: 10000, action: { label: 'Undo', onClick: async () => { const u = await undoEventEditAction(logId, { quiet: true }); if (u.ok) toast.success(u.data); else toast.error(u.error); onChanged(); } } } : undefined);
     onChanged(); onClose();
   };
   async function save() {
     setBusy(true);
     const input = toInput(f!);
-    const r = target!.mode === 'create' ? await createEventAction(input) : await updateEventAction(target!.event.id, input);
+    const r = target!.mode === 'create' ? await createEventAction(input, { quiet: true }) : await updateEventAction(target!.event.id, input, { quiet: true });
     setBusy(false);
     if (!r.ok) { toast.error(r.error); onChanged(); return; }
     done(target!.mode === 'create' ? 'Event added to Google Calendar.' : 'Event updated on Google Calendar.', r.data.logId);
@@ -58,7 +58,7 @@ export function EventDialog({ target, onClose, onChanged }: { target: DialogTarg
   async function remove() {
     if (target!.mode !== 'edit' || !confirm(`Delete “${target!.event.summary}” from your Google Calendar?`)) return;
     setBusy(true);
-    const r = await deleteEventAction(target!.event.id);
+    const r = await deleteEventAction(target!.event.id, { quiet: true });
     setBusy(false);
     if (!r.ok) { toast.error(r.error); onChanged(); return; }
     done('Event deleted.', r.data.logId);

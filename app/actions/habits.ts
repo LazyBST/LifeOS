@@ -1,6 +1,10 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+/** Pass { quiet: true } when the caller already shows the change itself (the calendar does): then the page is not re-rendered on the server. */
+export type SaveOptions = { quiet?: boolean };
+const refresh = (opts?: SaveOptions) => { if (!opts?.quiet) revalidatePath('/', 'layout'); };
+
 import { requireUser } from '@/lib/auth';
 import { type ActionResult, run } from './_result';
 import {
@@ -107,21 +111,21 @@ export async function createAndLinkHabitAction(name: string, type: HabitLinkType
   });
 }
 
-export async function setHabitDayAction(habitId: string, date: string, state: DayState): Promise<ActionResult<null>> {
+export async function setHabitDayAction(habitId: string, date: string, state: DayState, opts?: SaveOptions): Promise<ActionResult<null>> {
   return run(async () => {
     await requireUser();
     await setHabitDay(habitId, date, state);
-    revalidatePath('/', 'layout');
+    refresh(opts);
     return null;
   });
 }
 
 /** Calendar drag/resize of a habit: changes that day only, never the habit's own time or other days. */
-export async function setHabitDayTimeAction(habitId: string, day: string, start: string, end: string | null): Promise<ActionResult<null>> {
+export async function setHabitDayTimeAction(habitId: string, day: string, start: string, end: string | null, opts?: SaveOptions): Promise<ActionResult<null>> {
   return run(async () => {
     await requireUser();
     await setHabitDayTime(habitId, day, start, end);
-    revalidatePath('/', 'layout');
+    refresh(opts);
     return null;
   });
 }
@@ -137,11 +141,11 @@ export async function unarchiveHabitAction(id: string): Promise<ActionResult<Hab
 }
 
 /** Move one occurrence of a habit to another day; the old day counts as skipped, the new one as an extra. */
-export async function moveHabitOccurrenceAction(habitId: string, from: string, to: string, start?: string | null, end?: string | null): Promise<ActionResult<null>> {
+export async function moveHabitOccurrenceAction(habitId: string, from: string, to: string, start?: string | null, end?: string | null, opts?: SaveOptions): Promise<ActionResult<null>> {
   return run(async () => {
     await requireUser();
     await moveHabitOccurrence(habitId, from, to, start, end);
-    revalidatePath('/', 'layout');
+    refresh(opts);
     return null;
   });
 }
