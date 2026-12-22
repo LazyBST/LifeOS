@@ -30,6 +30,9 @@ const KIND = {
 const tinted = (color?: string): React.CSSProperties | undefined =>
   color ? { backgroundColor: `color-mix(in srgb, ${color} 22%, var(--card))`, borderColor: `color-mix(in srgb, ${color} 45%, transparent)`, borderLeft: `3px solid ${color}`, color: 'var(--foreground)' } : undefined;
 
+/** The one cue that tells a habit from a task: a small, faint repeat mark in front of its name. */
+const RepeatMark = () => <span aria-hidden data-testid="habit-mark" className="mr-0.5 text-[10px] opacity-50">↻</span>;
+
 /** A small, quiet tick box: hairline ring when open, soft fill with a tick when done, a dash when missed. */
 function Tick({ done, missed, skipped, onClick, label, title }: { done: boolean; missed?: boolean; skipped?: boolean; onClick: (e: React.MouseEvent) => void; label: string; title: string }) {
   return (
@@ -483,7 +486,7 @@ export function CalendarWeek({ initial = null }: { initial?: WeekData | null } =
                 {any.map((u) => u.kind === 'habit' ? (
                   <div key={`h-${u.id}`} style={tinted(u.color)} className={`flex items-center gap-1 truncate rounded border px-1.5 py-0.5 text-left text-[12px] ${u.color ? '' : KIND.habit} ${u.done ? 'line-through opacity-60' : ''} ${u.skipped ? 'border-dashed line-through opacity-40' : ''}`}>
                     <Tick done={u.done} missed={!!u.missed} skipped={!!u.skipped} label={`${u.title}: tap to change (done, missed, skipped, clear)`} title={u.done ? 'Done · tap: missed' : u.missed ? 'Missed · tap: skipped' : u.skipped ? 'Skipped · tap: clear' : 'Tap: done'} onClick={() => void cycleHabit(u.id, d, u.done ? 'done' : u.missed ? 'missed' : u.skipped ? 'skipped' : 'none')} />
-                    <button type="button" onClick={(e) => setMenu({ kind: 'habit', id: u.id, title: u.title, date: d, done: u.done, missed: !!u.missed, skipped: !!u.skipped, href: `/habits#habit-${u.id}`, x: e.clientX, y: e.clientY })} className="min-w-0 flex-1 truncate text-left">{u.emoji ? `${u.emoji} ` : ''}{u.title}</button>
+                    <button type="button" onClick={(e) => setMenu({ kind: 'habit', id: u.id, title: u.title, date: d, done: u.done, missed: !!u.missed, skipped: !!u.skipped, href: `/habits#habit-${u.id}`, x: e.clientX, y: e.clientY })} className="min-w-0 flex-1 truncate text-left"><RepeatMark />{u.emoji ? `${u.emoji} ` : ''}{u.title}</button>
                   </div>
                 ) : (
                   <div key={`t-${u.id}`} style={tinted(u.color)} className={`flex items-center gap-1 truncate rounded border px-1.5 py-0.5 text-[12px] ${u.color ? '' : KIND.task} ${u.done ? 'line-through opacity-60' : ''}`}>
@@ -606,7 +609,7 @@ function Block({ b, p, top, height, detailed, row, days, day, onMove, onEvent, o
   const noClickAfterDrag = (e: React.MouseEvent) => { if (justDragged.current) { e.preventDefault(); e.stopPropagation(); } };
   const label = (
     <>
-      <span className="font-semibold">{b.event?.recurring ? '↻ ' : ''}{b.habit?.emoji ? `${b.habit.emoji} ` : ''}{b.title}</span>
+      <span className="font-semibold">{b.event?.recurring ? '↻ ' : ''}{b.kind === 'habit' && <RepeatMark />}{b.habit?.emoji ? `${b.habit.emoji} ` : ''}{b.title}</span>
       {(detailed || shownH >= 40) && <span className="block text-[11px] opacity-70">{range}{b.kind === 'task' ? ' · task' : b.kind === 'habit' ? ' · habit' : ''}</span>}
     </>
   );

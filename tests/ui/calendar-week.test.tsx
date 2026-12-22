@@ -96,4 +96,20 @@ describe('the calendar feels instant', () => {
     render(<CalendarWeek initial={week(ws)} />);
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining(`ws=${mondayOf(addDays(today, 7))}`), expect.anything()));
   });
+
+  it('tells a habit from a task by one faint repeat mark before its name, and nothing else about the look changes', () => {
+    const d = week(ws);
+    d.untimed.push({ kind: 'habit', id: 'h1', title: 'Stretch', date: ws, done: false, color: '#10b981' });
+    d.untimed[0] = { ...d.untimed[0], color: '#10b981' } as WeekData['untimed'][number];
+    render(<CalendarWeek initial={d} />);
+    const habit = screen.getByLabelText(/Stretch: tap to change/).closest('div[style]') as HTMLElement;
+    const task = screen.getByLabelText('Complete Write report').closest('div[style]') as HTMLElement;
+    expect(habit.querySelector('[data-testid="habit-mark"]')?.textContent).toBe('↻');
+    expect(task.querySelector('[data-testid="habit-mark"]')).toBeNull();
+    // same round tick and same solid coloured edge for both
+    expect(screen.getByLabelText('Complete Write report').firstElementChild!.className).toMatch(/rounded-full/);
+    expect(screen.getByLabelText(/Stretch: tap to change/).firstElementChild!.className).toMatch(/rounded-full/);
+    expect(habit.style.borderLeft).toMatch(/solid/);
+    expect(task.style.borderLeft).toMatch(/solid/);
+  });
 });
