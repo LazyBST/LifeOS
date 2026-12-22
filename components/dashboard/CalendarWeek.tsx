@@ -27,14 +27,14 @@ const KIND = {
 } as const;
 
 /** The look of a task or habit: tinted with its Area's colour, with a solid edge. Without an Area, the plain kind colours. */
-const tinted = (color?: string): React.CSSProperties | undefined =>
-  color ? { backgroundColor: `color-mix(in srgb, ${color} 22%, var(--card))`, borderColor: `color-mix(in srgb, ${color} 45%, transparent)`, borderLeft: `3px solid ${color}`, color: 'var(--foreground)' } : undefined;
+const tinted = (color?: string, habit = false): React.CSSProperties | undefined =>
+  color ? { backgroundColor: `color-mix(in srgb, ${color} 22%, var(--card))`, borderColor: `color-mix(in srgb, ${color} 45%, transparent)`, borderLeft: `3px ${habit ? 'dotted' : 'solid'} ${color}`, color: 'var(--foreground)' } : undefined;
 
 /** A small, quiet tick box: hairline ring when open, soft fill with a tick when done, a dash when missed. */
-function Tick({ done, missed, skipped, onClick, label, title }: { done: boolean; missed?: boolean; skipped?: boolean; onClick: (e: React.MouseEvent) => void; label: string; title: string }) {
+function Tick({ done, missed, skipped, square, onClick, label, title }: { done: boolean; missed?: boolean; skipped?: boolean; /** a task is ticked in a little square, a habit in a circle */ square?: boolean; onClick: (e: React.MouseEvent) => void; label: string; title: string }) {
   return (
     <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={onClick} aria-label={label} title={title} className="group/tick -m-1 shrink-0 p-1">
-      <span className={`flex size-3.5 items-center justify-center rounded-full border transition-colors ${done ? 'border-emerald-600 bg-emerald-600 text-white' : skipped ? 'border-slate-400 bg-slate-400/20 text-slate-500' : missed ? 'border-red-500/80 bg-red-500/15 text-red-600' : 'border-current/40 text-transparent group-hover/tick:border-emerald-600 group-hover/tick:text-emerald-600'}`}>
+      <span className={`flex size-3.5 items-center justify-center ${square ? 'rounded-[4px]' : 'rounded-full'} border transition-colors ${done ? 'border-emerald-600 bg-emerald-600 text-white' : skipped ? 'border-slate-400 bg-slate-400/20 text-slate-500' : missed ? 'border-red-500/80 bg-red-500/15 text-red-600' : 'border-current/40 text-transparent group-hover/tick:border-emerald-600 group-hover/tick:text-emerald-600'}`}>
         {skipped && !done ? (
           <svg viewBox="0 0 10 10" className="size-2" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M2.5 5h5" /></svg>
         ) : missed && !done ? (
@@ -481,13 +481,13 @@ export function CalendarWeek({ initial = null }: { initial?: WeekData | null } =
                   <button key={a.id} onClick={() => a.event && setDialog({ mode: 'edit', event: a.event })} className={`truncate rounded border px-1.5 py-0.5 text-left text-[12px] ${KIND.event}`}>{a.title}</button>
                 ))}
                 {any.map((u) => u.kind === 'habit' ? (
-                  <div key={`h-${u.id}`} style={tinted(u.color)} className={`flex items-center gap-1 truncate rounded border px-1.5 py-0.5 text-left text-[12px] ${u.color ? '' : KIND.habit} ${u.done ? 'line-through opacity-60' : ''} ${u.skipped ? 'border-dashed line-through opacity-40' : ''}`}>
+                  <div key={`h-${u.id}`} style={tinted(u.color, true)} className={`flex items-center gap-1 truncate rounded border px-1.5 py-0.5 text-left text-[12px] ${u.color ? '' : KIND.habit} ${u.done ? 'line-through opacity-60' : ''} ${u.skipped ? 'border-dashed line-through opacity-40' : ''}`}>
                     <Tick done={u.done} missed={!!u.missed} skipped={!!u.skipped} label={`${u.title}: tap to change (done, missed, skipped, clear)`} title={u.done ? 'Done · tap: missed' : u.missed ? 'Missed · tap: skipped' : u.skipped ? 'Skipped · tap: clear' : 'Tap: done'} onClick={() => void cycleHabit(u.id, d, u.done ? 'done' : u.missed ? 'missed' : u.skipped ? 'skipped' : 'none')} />
                     <button type="button" onClick={(e) => setMenu({ kind: 'habit', id: u.id, title: u.title, date: d, done: u.done, missed: !!u.missed, skipped: !!u.skipped, href: `/habits#habit-${u.id}`, x: e.clientX, y: e.clientY })} className="min-w-0 flex-1 truncate text-left">{u.emoji ? `${u.emoji} ` : ''}{u.title}</button>
                   </div>
                 ) : (
                   <div key={`t-${u.id}`} style={tinted(u.color)} className={`flex items-center gap-1 truncate rounded border px-1.5 py-0.5 text-[12px] ${u.color ? '' : KIND.task} ${u.done ? 'line-through opacity-60' : ''}`}>
-                    <Tick done={u.done} label={u.done ? `Reopen ${u.title}` : `Complete ${u.title}`} title={u.done ? 'Done · tap to reopen' : 'Mark done'} onClick={() => void toggleTask(u.id, u.done)} />
+                    <Tick square done={u.done} label={u.done ? `Reopen ${u.title}` : `Complete ${u.title}`} title={u.done ? 'Done · tap to reopen' : 'Mark done'} onClick={() => void toggleTask(u.id, u.done)} />
                     <Link href={u.href ?? '#'} className="min-w-0 flex-1 truncate">{u.title}</Link>
                   </div>
                 ))}
@@ -537,7 +537,7 @@ function Block({ b, p, top, height, detailed, row, days, day, onMove, onEvent, o
   const preview = drag ? draggedRange(startMin, endMin, (drag.dy / row) * 60, drag.mode) : null;
   const shownTop = preview ? top + ((preview.start - startMin) / 60) * row : top;
   const shownH = preview ? Math.max(14, height + ((preview.end - preview.start - (endMin - startMin)) / 60) * row) : height;
-  const style = { ...tinted(b.color), top: shownTop, height: shownH, left: `calc(${(col / cols) * 100}% + 2px)`, width: `calc(${(1 / cols) * 100}% - 4px)`, ...(drag?.mode === 'move' ? { transform: `translateX(${drag.dx}px)` } : {}), ...(drag ? { zIndex: 30, opacity: 0.85 } : {}) };
+  const style = { ...tinted(b.color, b.kind === 'habit'), top: shownTop, height: shownH, left: `calc(${(col / cols) * 100}% + 2px)`, width: `calc(${(1 / cols) * 100}% - 4px)`, ...(drag?.mode === 'move' ? { transform: `translateX(${drag.dx}px)` } : {}), ...(drag ? { zIndex: 30, opacity: 0.85 } : {}) };
   const range = `${fmtTime(preview?.start ?? startMin)}–${fmtTime(preview?.end ?? endMin)}`;
   const cls = `absolute select-none [-webkit-touch-callout:none] overflow-hidden rounded-md border px-1.5 py-0.5 text-left text-[12px] leading-tight ${b.color ? '' : KIND[b.kind]} ${b.done ? 'opacity-60 line-through' : ''} ${b.habit?.skipped ? 'border-dashed opacity-40 [&_span]:line-through' : ''} ${drag ? 'cursor-grabbing shadow-lg' : 'cursor-grab'}`;
 
@@ -613,7 +613,7 @@ function Block({ b, p, top, height, detailed, row, days, day, onMove, onEvent, o
   const title = `${b.title} · ${range} — drag to move (press and hold on a touch screen), pull the bottom edge to resize`;
   if (b.href) return (
     <div className={`${cls} flex items-start gap-1`} style={style} title={title} onContextMenu={(e) => e.preventDefault()} onPointerDown={(e) => down(e, 'move')} onClickCapture={noClickAfterDrag}>
-      <Tick done={!!b.done} label={b.done ? `Reopen ${b.title}` : `Complete ${b.title}`} title={b.done ? 'Done · tap to reopen' : 'Mark done'} onClick={(e) => { e.stopPropagation(); onTask(b.id, !!b.done); }} />
+      <Tick square done={!!b.done} label={b.done ? `Reopen ${b.title}` : `Complete ${b.title}`} title={b.done ? 'Done · tap to reopen' : 'Mark done'} onClick={(e) => { e.stopPropagation(); onTask(b.id, !!b.done); }} />
       <button type="button" onClick={(e) => { e.stopPropagation(); onMenu({ kind: 'task', id: b.id, title: b.title, date: day, done: !!b.done, missed: false, href: b.href!, start: b.start, x: e.clientX, y: e.clientY }); }} className="min-w-0 flex-1 text-left">{label}</button>
       {grip}
     </div>
