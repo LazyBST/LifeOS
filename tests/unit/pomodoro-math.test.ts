@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extendWork, advance, breakNow, celebrationFor, extendBreak, phaseMs, planConfig, clock, elapsedMs, endInstant, pause, remainingMs, resume, segmentOf, startRun, summariseDay } from '@/lib/domain/pomodoro-math';
+import { extendWork, plannedEnd, planDuration, advance, breakNow, celebrationFor, extendBreak, phaseMs, planConfig, clock, elapsedMs, endInstant, pause, remainingMs, resume, segmentOf, startRun, summariseDay } from '@/lib/domain/pomodoro-math';
 
 const MIN = 60_000;
 const cfg = { workMin: 25, breakMin: 5, repeats: 2 };
@@ -143,5 +143,52 @@ describe('extend focus', () => {
     expect(r.next.phase).toBe('break');
     expect(phaseMs(r.next)).toBe(5 * 60_000);
     expect(phaseMs(advance(r.next, 45 * 60_000, 'x').next)).toBe(25 * 60_000);
+  });
+});
+
+describe('the predicted end of a run', () => {
+  const H = 3_600_000;
+  it('3 sessions of 50 with 10-minute breaks takes 2 h 50 min: no break after the last one', () => {
+    expect(planDuration({ workMin: 50, breakMin: 10, repeats: 3 })).toBe(3 * 50 * MIN + 2 * 10 * MIN);
+    expect(planDuration({ workMin: 25, breakMin: 5, repeats: 1 })).toBe(25 * MIN);
+    expect(planDuration({ workMin: 25, breakMin: 5, repeats: null })).toBeNull(); // until stopped: no end
+    expect(planDuration(planConfig([{ workMin: 50, breakMin: 10 }, { workMin: 25, breakMin: 5 }, { workMin: 50, breakMin: 10 }]))).toBe((50 + 10 + 25 + 5 + 50) * MIN);
+  });
+  it('a running timer counts what is left of this phase and every phase to come', () => {
+    const t = startRun({ workMin: 50, breakMin: 10, repeats: 3 }, 0, 'r', 'x');
+    expect(plannedEnd(t, 0)).toBe(170 * MIN);
+    expect(plannedEnd(t, 20 * MIN)).toBe(170 * MIN); // time passing does not move the end
+    const second = advance(t, 50 * MIN, 'Break').next; // now in the break
+    expect(plannedEnd(second, 55 * MIN)).toBe(170 * MIN);
+  });
+  it('extending focus or a break moves the end by exactly that much', () => {
+    const t = startRun({ workMin: 50, breakMin: 10, repeats: 3 }, 0, 'r', 'x');
+    expect(plannedEnd(extendWork(t, 15), 0)).toBe(185 * MIN);
+    const brk = advance(t, 50 * MIN, 'Break').next;
+    expect(plannedEnd(extendBreak(brk, 10), 50 * MIN)).toBe(180 * MIN);
+  });
+  it('an early break pushes the end later by the break, and the focus time left is picked up again', () => {
+    const t = startRun({ workMin: 50, breakMin: 10, repeats: 1 }, 0, 'r', 'x');
+    const r = breakNow(t, 20 * MIN, 10)!;
+    expect(plannedEnd(r.next, 20 * MIN)).toBe(60 * MIN); // 20 worked + 10 break + 30 still to do
+  });
+  it('a pause moves the end along with the clock, and resuming stops it moving', () => {
+    const t = startRun({ workMin: 50, breakMin: 10, repeats: 2 }, 0, 'r', 'x');
+    const p = pause(t, 10 * MIN);
+    expect(plannedEnd(p, 10 * MIN)).toBe(110 * MIN);
+    expect(plannedEnd(p, 25 * MIN)).toBe(125 * MIN); // still paused 15 minutes later
+    const r = resume(p, 25 * MIN);
+    expect(plannedEnd(r, 40 * MIN)).toBe(125 * MIN);
+  });
+  it('a run that is done, or a phase that is overdue, behaves sensibly', () => {
+    const t = startRun({ workMin: 25, breakMin: 5, repeats: 1 }, 0, 'r', 'x');
+    expect(plannedEnd({ ...t, status: 'done' }, 0)).toBeNull();
+    expect(plannedEnd(t, 30 * MIN)).toBe(30 * MIN); // past its end: it ends now
+    expect(H).toBe(60 * MIN);
+  });
+  it('remembers when the run began', () => {
+    expect(startRun({ workMin: 25, breakMin: 5, repeats: 1 }, 123, 'r', 'x').startedAt).toBe(123);
+    const next = advance(startRun({ workMin: 25, breakMin: 5, repeats: 2 }, 123, 'r', 'x'), 25 * MIN, 'Break').next;
+    expect(next.startedAt).toBe(123);
   });
 });

@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { getCalendarWeekAction } from '@/app/actions/calweek';
 import { logPomodoroSegmentAction } from '@/app/actions/pomodoro';
 import { PomoSync, type Api, type Doc } from '@/lib/pomodoro-sync';
-import { advance, breakNow, settle, celebrationFor, clock, elapsedMs, extendBreak, extendWork, pause, phaseMs, planConfig, remainingMs, resume, segmentOf, type SettleStep, startRun, stepOf, type Celebration as CelebrationKind, type CelebrationMode, type PomoConfig, type PomoStep, type PomoTimer, type Segment } from '@/lib/domain/pomodoro-math';
+import { advance, plannedEnd, planDuration, breakNow, settle, celebrationFor, clock, elapsedMs, extendBreak, extendWork, pause, phaseMs, planConfig, remainingMs, resume, segmentOf, type SettleStep, startRun, stepOf, type Celebration as CelebrationKind, type CelebrationMode, type PomoConfig, type PomoStep, type PomoTimer, type Segment } from '@/lib/domain/pomodoro-math';
 import { istDate, istParts } from '@/lib/time';
 import { weekStart } from '@/lib/domain/lifecal-math';
 import type { WeekBlock } from '@/lib/domain/calweek';
@@ -47,6 +47,11 @@ function browserApi(): Api {
 
 type View = 'mini' | 'card' | 'full';
 type Current = { title: string; sub: string | null };
+
+/** "6:20 pm" in India time. */
+const tm = (ms: number) => new Date(ms).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+/** "2 h 50 min" */
+const dur = (ms: number) => { const m = Math.round(ms / 60_000); return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`; };
 
 const minutesOf = (iso: string) => { const p = istParts(new Date(iso)); return p.hour * 60 + p.minute; };
 const hm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -395,6 +400,13 @@ export function PomodoroRoot() {
   const stepText = timer?.cfg.plan?.length ? ` · ${stepOf(timer).workMin}/${stepOf(timer).breakMin}` : '';
   const sessionText = timer ? (timer.phase === 'work' ? `Focus ${timer.cycle}${timer.cfg.repeats ? ` of ${timer.cfg.repeats}` : ''}${stepText}` : timer.inserted ? 'Break (taken early)' : `Break after session ${timer.cycle}${stepText}`) : '';
   const nextText = timer?.cfg.plan?.length && timer.cycle < timer.cfg.plan.length && !timer.inserted ? `Next: ${timer.cfg.plan[timer.cycle].workMin}/${timer.cfg.plan[timer.cycle].breakMin}` : null;
+  // when it started and when it should finish: this moves with extensions, early breaks and pauses
+  const endAt = timer && !done ? plannedEnd(timer, now) : null;
+  const timeline = timer && !done ? (
+    <div data-testid="timeline" className="mb-3 text-[12px] tabular-nums text-white/80">
+      {timer.startedAt ? `Started ${tm(timer.startedAt)} · ` : ''}{endAt !== null ? `ends about ${tm(endAt)}${paused ? ' (moves while paused)' : ''}` : 'no end, it runs until you stop it'}
+    </div>
+  ) : null;
   // desktop: stacked above the chat icon (same size); with the chat open, left of the chat window
   const fab = `fixed right-4 bottom-20 z-40 ${chatOpen ? 'md:right-[396px] md:bottom-4' : 'md:right-4 md:bottom-20'}`;
 
@@ -464,7 +476,8 @@ export function PomodoroRoot() {
             ) : (
               <>
                 <div className={`my-3 font-black tracking-tight tabular-nums ${mem.left >= 3_600_000 ? 'text-5xl' : 'text-6xl'}`}>{clock(mem.left)}</div>
-                <div className="mb-4 h-1.5 overflow-hidden rounded-full bg-white/25"><div className="h-full rounded-full bg-white" style={{ width: `${mem.pct * 100}%`, transition: 'width 0.3s linear' }} /></div>
+                <div className="mb-2 h-1.5 overflow-hidden rounded-full bg-white/25"><div className="h-full rounded-full bg-white" style={{ width: `${mem.pct * 100}%`, transition: 'width 0.3s linear' }} /></div>
+                {timeline}
                 {controls(false)}
                 {extras}
               </>
@@ -487,6 +500,7 @@ export function PomodoroRoot() {
             {done ? <button type="button" onClick={() => { closeRun(); setView('mini'); }} className="mt-8 rounded-full bg-white px-8 py-3 text-lg font-bold" style={{ color: mem.c.ink }}>Close</button> : (
               <>
                 <div className="my-4"><Ring size={300} stroke={14} pct={mem.pct} color={mem.c.accent}><span className={`font-black tracking-tight tabular-nums drop-shadow ${mem.left >= 3_600_000 ? 'text-5xl sm:text-6xl' : 'text-7xl sm:text-8xl'}`}>{clock(mem.left)}</span></Ring></div>
+                <div className="mb-2 text-sm">{timeline}</div>
                 <div className="mb-8 flex items-center gap-2">
                   {(timer.cfg.repeats ? Array.from({ length: timer.cfg.repeats }, (_, i) => i + 1) : Array.from({ length: Math.max(4, timer.cycle) }, (_, i) => i + 1)).map((n) => (
                     <span key={n} className={`size-2.5 rounded-full ${n < timer.cycle || (n === timer.cycle && timer.phase === 'break') ? 'bg-white' : n === timer.cycle ? 'bg-white/90 ring-2 ring-white/50' : 'bg-white/30'}`} />
@@ -533,6 +547,8 @@ function SetupForm({ initial, prefs, onPrefs, onPreview, heading, onStart, onHid
   const patch = (i: number, k: 'work' | 'brk', v: string) => setSteps((xs) => xs.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
   const move = (i: number, d: number) => setSteps((xs) => { const j = i + d; if (j < 0 || j >= xs.length) return xs; const c = [...xs]; [c[i], c[j]] = [c[j], c[i]]; return c; });
   const totalMin = plan.reduce((a, x) => a + (x.workMin || 0) + (x.breakMin || 0), 0) - (plan[plan.length - 1]?.breakMin || 0);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => { const i = setInterval(() => setNowMs(Date.now()), 30_000); return () => clearInterval(i); }, []);
   const problem = seq
     ? (steps.length < 1 ? 'Add at least one session.' : steps.length > 20 ? 'Up to 20 sessions in a sequence.' : stepBad ? 'Each work session can be 1 to 180 minutes and each break 0 to 60.' : null)
     : !(w >= 1 && w <= 180) ? 'Work sessions can be 1 to 180 minutes.' : !(b >= 0 && b <= 60) ? 'Breaks can be 0 to 60 minutes.' : !forever && !(r >= 1 && r <= 50) ? 'Repeat 1 to 50 times.' : null;
@@ -620,6 +636,17 @@ function SetupForm({ initial, prefs, onPrefs, onPreview, heading, onStart, onHid
         </label>
         {prefs.cover && <div className="h-16 overflow-hidden rounded-xl" style={surface((THEMES[prefs.theme] ?? THEMES.dusk).work, prefs.cover)} aria-label="Cover preview" />}
       </div>
+      {!problem && (() => {
+        const cfg: PomoConfig = seq ? planConfig(plan) : { workMin: w, breakMin: b, repeats: forever ? null : r };
+        const total = planDuration(cfg);
+        return (
+          <div data-testid="planned-end" className="rounded-xl bg-muted/60 px-3 py-2 text-xs">
+            {total === null
+              ? <span>No end time: it keeps going until you stop it.</span>
+              : <span>If you start now ({tm(nowMs)}) it ends about <b>{tm(nowMs + total)}</b> · {dur(total)} in all{seq ? '' : r > 1 ? `: ${r} × ${w} min of work with ${b} min breaks in between` : ''}.</span>}
+          </div>
+        );
+      })()}
       {problem && <p className="text-xs text-red-600">{problem}</p>}
       <div className="flex items-center justify-between gap-2">
         <button type="button" onClick={onHide} className="text-xs text-muted-foreground underline">Hide the timer button</button>

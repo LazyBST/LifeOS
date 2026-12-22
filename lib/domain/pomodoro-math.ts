@@ -23,6 +23,8 @@ export type PomoTimer = {
   pauses: number;
   label: string;
   status: 'running' | 'paused' | 'done';
+  /** when this run was started (ms), to show "started 3:00 pm" */
+  startedAt?: number;
   /** work sessions finished in this run, and the focused seconds they added up to */
   doneWork?: number;
   focusedSec?: number;
@@ -51,8 +53,31 @@ export const remainingMs = (t: PomoTimer, now: number): number => Math.max(0, ph
 /** The instant this phase finishes (or finished), pauses included. */
 export const endInstant = (t: PomoTimer): number => t.phaseStartedAt + t.pausedMs + phaseMs(t);
 
+/**
+ * When the whole run is expected to finish, from the timer as it is now: the rest of this phase plus every phase still to
+ * come, with extensions, an early break and its return to focus all counted. A paused timer is counted as resumed this
+ * moment (so the end keeps moving while it is paused). null when there is no end (it repeats until stopped) or it is done.
+ */
+export function plannedEnd(t: PomoTimer, now: number): number | null {
+  if (t.status === 'done' || t.cfg.repeats === null) return null;
+  let cur: PomoTimer = t.status === 'paused' && t.pausedAt !== null ? { ...t, status: 'running', pausedMs: t.pausedMs + Math.max(0, now - t.pausedAt), pausedAt: null } : t;
+  for (let i = 0; i < 400; i++) {
+    const at = Math.max(now, endInstant(cur)); // a phase already past its end is closed now
+    const r = advance(cur, at, '', true);
+    if (r.next.status === 'done') return at;
+    cur = r.next;
+  }
+  return null;
+}
+
+/** How long a run of this setup takes from the first second to the last (no break after the last session); null when it never ends. */
+export function planDuration(cfg: PomoConfig): number | null {
+  const end = plannedEnd(startRun(cfg, 0, 'preview', ''), 0);
+  return end;
+}
+
 export function startRun(cfg: PomoConfig, now: number, runId: string, label: string): PomoTimer {
-  return { runId, cfg, phase: 'work', cycle: 1, phaseStartedAt: now, pausedAt: null, pausedMs: 0, pauses: 0, label, status: 'running', doneWork: 0, focusedSec: 0 };
+  return { runId, cfg, phase: 'work', cycle: 1, phaseStartedAt: now, pausedAt: null, pausedMs: 0, pauses: 0, label, status: 'running', doneWork: 0, focusedSec: 0, startedAt: now };
 }
 
 export function pause(t: PomoTimer, now: number): PomoTimer {

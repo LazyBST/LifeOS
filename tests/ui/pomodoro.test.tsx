@@ -73,4 +73,44 @@ describe('PomodoroRoot', () => {
     act(() => { window.dispatchEvent(new CustomEvent('lifeos:pomodoro', { detail: 'show' })); });
     screen.getByLabelText('Start a Pomodoro');
   });
+
+  it('while setting up it shows when the whole run would end, and updates as the numbers change', async () => {
+    render(<PomodoroRoot />);
+    await act(async () => {});
+    fireEvent.click(screen.getByLabelText('Start a Pomodoro'));
+    await screen.findByText('How long is a work session?');
+    expect(screen.getByTestId('planned-end').textContent).toMatch(/No end time/); // "until I stop" is the default
+    fireEvent.click(screen.getByText('Repeat a set number'));
+    const inputs = screen.getAllByRole('spinbutton') as HTMLInputElement[];
+    const [work, brk, times] = inputs;
+    fireEvent.change(work, { target: { value: '50' } });
+    fireEvent.change(brk, { target: { value: '10' } });
+    fireEvent.change(times, { target: { value: '3' } });
+    const text = screen.getByTestId('planned-end').textContent!;
+    expect(text).toMatch(/2 h 50 min in all/); // 3 x 50 + 2 breaks of 10, no break after the last
+    expect(text).toMatch(/3 × 50 min of work with 10 min breaks/);
+    expect(text).toMatch(/ends about \d{1,2}:\d{2} (am|pm)/);
+    fireEvent.change(times, { target: { value: '1' } });
+    expect(screen.getByTestId('planned-end').textContent).toMatch(/50 min in all/);
+  });
+  it('while it runs it shows when it started and when it should end, and the end moves when focus is extended', async () => {
+    render(<PomodoroRoot />);
+    await act(async () => {});
+    fireEvent.click(screen.getByLabelText('Start a Pomodoro'));
+    await screen.findByText('How long is a work session?');
+    fireEvent.click(screen.getByText('Repeat a set number'));
+    const [work, brk, times] = screen.getAllByRole('spinbutton') as HTMLInputElement[];
+    fireEvent.change(work, { target: { value: '25' } }); fireEvent.change(brk, { target: { value: '5' } }); fireEvent.change(times, { target: { value: '2' } });
+    fireEvent.click(screen.getByText('Start'));
+    await act(async () => {});
+    const before = screen.getByTestId('timeline').textContent!;
+    expect(before).toMatch(/^Started \d{1,2}:\d{2} (am|pm) · ends about \d{1,2}:\d{2} (am|pm)$/);
+    const endOf = (t: string) => t.split('ends about ')[1];
+    fireEvent.click(screen.getByLabelText('Extend the focus session by 20 minutes'));
+    await act(async () => {});
+    const after = screen.getByTestId('timeline').textContent!;
+    expect(endOf(after)).not.toBe(endOf(before)); // 20 minutes later
+    fireEvent.click(screen.getByLabelText('Pause'));
+    expect(screen.getByTestId('timeline').textContent).toMatch(/\(moves while paused\)/);
+  });
 });
