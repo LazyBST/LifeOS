@@ -128,4 +128,17 @@ describe('PomodoroRoot', () => {
     fireEvent.click(await screen.findByLabelText('Open the timer'));
     expect((await screen.findByTestId('timeline')).textContent).toMatch(/^Started about \d{1,2}:\d{2} (am|pm) · ends about/);
   });
+
+  it('the setup form scrolls on a short screen and keeps the Start button in reach', async () => {
+    render(<PomodoroRoot />);
+    await act(async () => {});
+    fireEvent.click(screen.getByLabelText('Start a Pomodoro'));
+    await screen.findByText('How long is a work session?');
+    const dialog = document.querySelector('[data-slot="dialog-content"]') as HTMLElement;
+    expect(dialog.className).toMatch(/max-h-\[92dvh\]/);
+    expect(dialog.className).toMatch(/overflow-y-auto/);
+    const footer = screen.getByTestId('setup-footer');
+    expect(footer.className).toMatch(/sticky/);
+    expect(footer.contains(screen.getByText('Start'))).toBe(true);
+  });
 });

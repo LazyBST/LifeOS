@@ -525,7 +525,7 @@ export function PomodoroRoot() {
 
       {/* start a timer */}
       <Dialog open={setup} onOpenChange={setSetup}>
-        <DialogContent>
+        <DialogContent className="max-h-[92dvh] overflow-y-auto overscroll-contain">
           <DialogHeader><DialogTitle>Start a Pomodoro</DialogTitle></DialogHeader>
           <SetupForm initial={cfg} prefs={prefs} onPrefs={setPrefs} onPreview={() => { const c = ctxFor(); if (c) playEnd(c, prefs.sound); }} heading={current} onStart={start} onHide={() => { setSetup(false); setHidden(true); }} />
         </DialogContent>
@@ -648,7 +648,7 @@ function SetupForm({ initial, prefs, onPrefs, onPreview, heading, onStart, onHid
         );
       })()}
       {problem && <p className="text-xs text-red-600">{problem}</p>}
-      <div className="flex items-center justify-between gap-2">
+      <div className="sticky -bottom-4 z-10 -mx-4 -mb-4 flex items-center justify-between gap-2 border-t bg-popover px-4 py-3" data-testid="setup-footer">
         <button type="button" onClick={onHide} className="text-xs text-muted-foreground underline">Hide the timer button</button>
         <button type="button" disabled={!!problem} onClick={() => onStart(seq ? planConfig(plan) : { workMin: w, breakMin: b, repeats: forever ? null : r })} className="rounded-xl bg-primary px-5 py-2 font-semibold text-primary-foreground disabled:opacity-50">Start</button>
       </div>
