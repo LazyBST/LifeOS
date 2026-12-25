@@ -24,6 +24,8 @@ export type DetailItem = {
   kind: 'task' | 'habit'; id: string; title: string; area_id: string | null; date: string; href: string | null;
   /** done: finished that day; pushed: not finished that day; pending: today and still open */
   outcome: Outcome;
+  /** a focus habit */
+  focus?: boolean;
   /** kept so older UI that only asks "done?" keeps working */
   done: boolean;
 };
@@ -100,7 +102,7 @@ export async function detailItems(from: string, to: string): Promise<DetailItem[
         // a day it was not scheduled counts only when it was done anyway (a habit moved to another day)
         if (h.created_at.slice(0, 10) > d || !(habitDueOn(h, d) || (v !== undefined && v >= Number(h.target_value)))) continue;
         const outcome = habitOutcome(v, Number(h.target_value), d, today);
-        if (outcome) out.push(make({ kind: 'habit', id: h.id, title: h.name, area_id: h.area_id, date: d, href: null, outcome }));
+        if (outcome) out.push(make({ kind: 'habit', id: h.id, title: h.name, area_id: h.area_id, date: d, href: null, outcome, ...(h.is_focus ? { focus: true } : {}) }));
       }
     }
   }

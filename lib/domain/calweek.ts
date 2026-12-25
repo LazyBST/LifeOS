@@ -2,18 +2,22 @@ import { hiddenFromIso } from '@/lib/google/sync-mode';
 import 'server-only';
 import { isGoogleConnected } from '@/lib/google/auth';
 import { admin } from '@/lib/supabase/admin';
-import { addDays } from '@/lib/time';
+import { addDays, istDate } from '@/lib/time';
 import { istInstant } from '@/lib/time';
 import { listAreas } from './areas';
 import { areaColor } from './areas-colors';
-import { listHabits, habitDueOn, habitDayTimes } from './habits';
+import { checkinsBetween, listHabits, habitDueOn, habitDayTimes } from './habits';
+import { bySortOrder, missedDay, neverMissTwice } from './habit-focus';
+import { habitStreak } from './progress';
 import { minutesOfTime } from './day-layout';
 
 export type EditableEvent = { id: string; summary: string; start: string; end: string; allDay: boolean; description: string | null; location: string | null; canEdit: boolean; recurring: boolean };
-export type WeekBlock = { id: string; title: string; start: string; end: string; kind: 'event' | 'task' | 'habit'; /** the colour of the area it belongs to */ color?: string; /** the Area's name */ area?: string; done?: boolean; href?: string; event?: EditableEvent; habit?: { id: string; date: string; emoji: string | null; missed: boolean; skipped: boolean } };
-export type UntimedItem = { kind: 'task' | 'habit'; color?: string; id: string; title: string; date: string; done: boolean; missed?: boolean; href?: string; emoji?: string | null; skipped?: boolean };
+export type WeekBlock = { id: string; title: string; start: string; end: string; kind: 'event' | 'task' | 'habit'; /** the colour of the area it belongs to */ color?: string; /** the Area's name */ area?: string; done?: boolean; href?: string; event?: EditableEvent; habit?: { id: string; date: string; emoji: string | null; missed: boolean; skipped: boolean; /** a focus habit */ focus?: boolean } };
+export type UntimedItem = { kind: 'task' | 'habit'; color?: string; id: string; title: string; date: string; done: boolean; missed?: boolean; href?: string; emoji?: string | null; skipped?: boolean; /** a focus habit */ focus?: boolean };
+/** A focus habit on one day it is due, for the day view's Focus section. */
+export type FocusItem = { id: string; title: string; emoji: string | null; color?: string; date: string; time: string | null; done: boolean; missed: boolean; skipped: boolean; streak: number; best: number; /** missed yesterday and not done yet today */ warn: boolean };
 export type WeekBar = { id: string; title: string; from: string; to: string; kind: 'goal' | 'project'; href: string; color?: string };
-export type WeekData = { weekStart: string; blocks: WeekBlock[]; allDay: { id: string; title: string; date: string; event?: EditableEvent }[]; bars: WeekBar[]; untimed: UntimedItem[]; sync: { error: string | null; okAt: string | null; cached: number } | null };
+export type WeekData = { weekStart: string; blocks: WeekBlock[]; allDay: { id: string; title: string; date: string; event?: EditableEvent }[]; bars: WeekBar[]; untimed: UntimedItem[]; /** in the saved order, top first */ focus?: FocusItem[]; sync: { error: string | null; okAt: string | null; cached: number } | null };
 
 /** Everything the week view draws: calendar events, timed tasks, all-day items, goal/project spans. */
 export async function weekData(weekStart: string): Promise<WeekData> {
@@ -24,10 +28,15 @@ export async function weekData(weekStart: string): Promise<WeekData> {
   const connectedP = isGoogleConnected();
   const areaP = listAreas().catch(() => []);
   const dueP = admin().from('tasks').select('id,title,due_date,status,area_id').is('deleted_at', null).is('due_at', null).gte('due_date', weekStart).lte('due_date', weekEnd).limit(300);
+  const listP = listHabits();
+  // streaks need a year of history, but only for the focus habits, so weeks without any cost nothing extra
+  const today = istDate();
+  const historyP = listP.then((all) => { const ids = all.filter((h) => h.is_focus).map((h) => h.id); return ids.length ? checkinsBetween(addDays(weekStart < today ? weekStart : today, -365), weekEnd, undefined, ids) : []; });
+  historyP.catch(() => undefined);
   const habitsP = Promise.all([
-    listHabits(),
+    listP,
     admin().from('habit_checkins').select('habit_id,checkin_date,value').gte('checkin_date', weekStart).lte('checkin_date', weekEnd),
-    habitDayTimes(weekStart, weekEnd),
+    habitDayTimes(addDays(weekStart, -1), weekEnd), // one day before too: was a habit due yesterday?
   ]);
   habitsP.catch(() => undefined); // read inside the try below; this only keeps an early failure from being reported twice
   const stateP = admin().from('calendar_sync_state').select('last_error,last_ok_at,cached_events').maybeSingle();
@@ -75,6 +84,7 @@ export async function weekData(weekStart: string): Promise<WeekData> {
 
   // untimed tasks due that day, and every habit due that day (timed ones become blocks)
   const untimed: UntimedItem[] = [];
+  const focus: FocusItem[] = [];
   const dueTasks = await dueP;
   for (const t of (dueTasks.data ?? []) as { id: string; title: string; due_date: string; status: string; area_id: string | null }[]) {
     untimed.push({ kind: 'task', color: t.area_id ? areaHex.get(t.area_id) : undefined, id: t.id, title: t.title, date: t.due_date, done: t.status === 'done', href: `/tasks/${t.id}` });
@@ -93,15 +103,35 @@ export async function weekData(weekStart: string): Promise<WeekData> {
         const missed = v === -1;
         const skipped = v === -2;
         const sMin = minutesOfTime(o ? o.start_time : h.start_time);
-        if (sMin === null) { untimed.push({ kind: 'habit', color: h.area_id ? areaHex.get(h.area_id) : undefined, id: h.id, title: h.name, date, done, missed, skipped, emoji: h.emoji }); continue; }
+        if (sMin === null) { untimed.push({ kind: 'habit', color: h.area_id ? areaHex.get(h.area_id) : undefined, id: h.id, title: h.name, date, done, missed, skipped, emoji: h.emoji, ...(h.is_focus ? { focus: true } : {}) }); continue; }
         const eMin = minutesOfTime(o ? o.end_time : h.end_time) ?? sMin + 5;
         const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-        blocks.push({ id: `habit-${h.id}-${date}`, title: h.name, start: istInstant(date, hhmm(sMin)).toISOString(), end: istInstant(date, hhmm(Math.min(eMin, 24 * 60 - 1))).toISOString(), kind: 'habit', color: h.area_id ? areaHex.get(h.area_id) : undefined, area: h.area_id ? areaName.get(h.area_id) : undefined, done, habit: { id: h.id, date, emoji: h.emoji, missed, skipped } });
+        blocks.push({ id: `habit-${h.id}-${date}`, title: h.name, start: istInstant(date, hhmm(sMin)).toISOString(), end: istInstant(date, hhmm(Math.min(eMin, 24 * 60 - 1))).toISOString(), kind: 'habit', color: h.area_id ? areaHex.get(h.area_id) : undefined, area: h.area_id ? areaName.get(h.area_id) : undefined, done, habit: { id: h.id, date, emoji: h.emoji, missed, skipped, ...(h.is_focus ? { focus: true } : {}) } });
+      }
+    }
+    const history = new Map<string, Record<string, number>>();
+    for (const c of await historyP) history.set(c.habit_id, { ...history.get(c.habit_id), [c.checkin_date]: Number(c.value) });
+    for (const h of habits.filter((x) => x.is_focus).sort(bySortOrder)) {
+      const checkins = history.get(h.id) ?? {}, target = Number(h.target_value);
+      const dueOn = (d: string) => habitDueOn(h, d) || !!override.get(`${h.id}|${d}`)?.extra;
+      for (let i = 0; i < 7; i++) {
+        const date = addDays(weekStart, i);
+        if (h.created_at.slice(0, 10) > date || !dueOn(date)) continue;
+        const o = override.get(`${h.id}|${date}`), v = checkins[date];
+        const done = (v ?? 0) >= target, skipped = v === -2;
+        const { current, longest } = habitStreak({ today: date < today ? date : today, daysOfWeek: h.days_of_week, target, checkins });
+        const yesterday = addDays(date, -1);
+        const missedYesterday = missedDay({ date: yesterday, due: dueOn(yesterday), createdAt: h.created_at, value: checkins[yesterday], target });
+        focus.push({
+          id: h.id, title: h.name, emoji: h.emoji, color: h.area_id ? areaHex.get(h.area_id) : undefined, date, time: (o ? o.start_time : h.start_time)?.slice(0, 5) ?? null,
+          done, missed: v === -1, skipped, streak: current, best: longest,
+          warn: date === today && neverMissTwice({ focus: true, missedYesterday, dueToday: true, doneToday: done, skippedToday: skipped }),
+        });
       }
     }
   } catch { /* habits are optional on this view */ }
 
   const { data: st } = await stateP;
   const sync = st && (await connectedP) ? { error: (st.last_error as string | null) ?? null, okAt: (st.last_ok_at as string | null) ?? null, cached: Number(st.cached_events ?? 0) } : null;
-  return { weekStart, blocks, allDay, bars, untimed, sync };
+  return { weekStart, blocks, allDay, bars, untimed, focus, sync };
 }

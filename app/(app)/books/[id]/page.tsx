@@ -81,7 +81,7 @@ export default async function BookPage({ params }: { params: Promise<{ id: strin
             goal: goals.map((g) => ({ id: g.id, title: g.title })),
             project: projects.map((p) => ({ id: p.id, title: p.title })),
             task: tasks.map((t) => ({ id: t.id, title: t.title })),
-            habit: habits.map((h) => ({ id: h.id, title: h.name })),
+            habit: habits.map((h) => ({ id: h.id, title: `${h.is_focus ? '★ ' : ''}${h.name}` })),
           }}
         />
       </section>

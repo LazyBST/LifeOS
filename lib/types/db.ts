@@ -133,6 +133,10 @@ export type Habit = {
   end_time?: string | null;
   /** title of the Google Task that stands for this habit, when it differs from the habit's name */
   gtask_title?: string | null;
+  /** one of the habits that matter most right now (migration 0030) */
+  is_focus?: boolean;
+  /** place in the one saved order of all habits; 1 is the top (migration 0030) */
+  sort_order?: number | null;
   archived_at: Instant | null;
   created_at: Instant;
 };

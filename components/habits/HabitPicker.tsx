@@ -3,9 +3,10 @@ import { useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { createAndLinkHabitAction, linkHabitAction } from '@/app/actions/habits';
+import { FocusStar } from './FocusStar';
 import type { HabitLinkType } from '@/lib/domain/habits';
 
-export type PickerHabit = { id: string; name: string; emoji: string | null };
+export type PickerHabit = { id: string; name: string; emoji: string | null; focus?: boolean };
 const clean = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
 
 /** Every typed word must appear in a habit's name, in any order. */
@@ -75,7 +76,7 @@ export function HabitPicker({ entityType, entityId, areaId, options }: { entityT
                 onMouseEnter={() => setI(n)}
                 className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left ${n === i ? 'bg-accent text-accent-foreground' : ''}`}
               >
-                {r.kind === 'link' ? <><span className="truncate">{r.h.emoji ? `${r.h.emoji} ` : ''}{r.h.name}</span><span className="ml-auto text-xs text-muted-foreground">Link</span></> : <><span className="font-medium">+ Create “{q.trim()}”</span><span className="ml-auto text-xs text-muted-foreground">New habit</span></>}
+                {r.kind === 'link' ? <><span className="truncate">{r.h.focus && <FocusStar />}{r.h.emoji ? `${r.h.emoji} ` : ''}{r.h.name}</span><span className="ml-auto text-xs text-muted-foreground">Link</span></> : <><span className="font-medium">+ Create “{q.trim()}”</span><span className="ml-auto text-xs text-muted-foreground">New habit</span></>}
               </button>
             </li>
           ))}

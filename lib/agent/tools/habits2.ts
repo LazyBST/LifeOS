@@ -6,7 +6,7 @@ import { admin } from '@/lib/supabase/admin';
 import { addDays, istDate } from '@/lib/time';
 import { areaByName } from '@/lib/domain/areas';
 import {
-  checkinsBetween, habitDueOn, habitStatuses, listArchivedHabits, listHabits, setHabitDay, setHabitDayTime, streakFor, unarchiveHabit, type DayState,
+  checkinsBetween, habitDueOn, habitStatuses, listArchivedHabits, listHabits, reorderHabits, setHabitDay, setHabitDayTime, streakFor, unarchiveHabit, type DayState,
 } from '@/lib/domain/habits';
 import { markOf } from '@/lib/domain/habit-state';
 import { HHMM, apply, bad, inverse, isStop, pick, toDate, type Inverse } from './kit';
@@ -166,4 +166,25 @@ const habitHistory: ToolDef<typeof historySchema> = {
   },
 };
 
-export const habitTools2: ToolDef[] = [habitSkip, habitMiss, habitBulk, habitReschedule, habitUnarchive, habitHistory] as ToolDef[];
+const reorderSchema = z.object({ habits: z.array(z.string()).min(2).max(50).describe('habit ids or names in the order they should appear, first at the top. Habits you leave out keep their places.') });
+
+const habitReorder: ToolDef<typeof reorderSchema> = {
+  name: 'habit_reorder',
+  description: 'Put habits in a given order, for example the focus habits. The habits named swap places among themselves; all the others stay where they are. To move just one habit, use habit_update with sort_order.',
+  schema: reorderSchema, part: 2,
+  handler: async (input, ctx) => {
+    const picked: { id: string; title: string }[] = [];
+    for (const r of input.habits) {
+      const h = await pick('habit', r, ctx, 'habit');
+      if (isStop(h)) return h.stop;
+      if (picked.some((p) => p.id === h.id)) return bad(`"${h.title}" is in the list twice.`);
+      picked.push(h);
+    }
+    const { before, after } = await reorderHabits(picked.map((p) => p.id));
+    const order = picked.map((p) => ({ name: p.title, sort_order: after.indexOf(p.id) + 1 }));
+    if (before.join() === after.join()) return { message: 'They are already in that order.', data: { order } };
+    return { message: `New order: ${picked.map((p) => p.title).join(', ')}.`, data: { before: inverse([{ op: 'habit_order', ids: before }]), after: { order } } };
+  },
+};
+
+export const habitTools2: ToolDef[] = [habitReorder, habitSkip, habitMiss, habitBulk, habitReschedule, habitUnarchive, habitHistory] as ToolDef[];

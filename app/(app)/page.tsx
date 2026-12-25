@@ -6,6 +6,7 @@ import { LifeAreasWidget } from '@/components/dashboard/LifeAreasWidget';
 import { GoalsWidget } from '@/components/dashboard/GoalsWidget';
 import { ProjectsWidget } from '@/components/dashboard/ProjectsWidget';
 import { MoneyWidget } from '@/components/dashboard/MoneyWidget';
+import { FocusHabits } from '@/components/dashboard/FocusHabits';
 import { HabitsCard } from '@/components/dashboard/HabitsCard';
 import { PrioritiesWidget, ImprovementWidget } from '@/components/dashboard/PrioritiesWidget';
 import { BooksWidget } from '@/components/dashboard/BooksWidget';
@@ -20,6 +21,7 @@ import { safe } from '@/components/dashboard/safe';
 
 const Areas = safe('Life areas report', () => LifeAreasWidget());
 const Goals = safe('Goals', () => GoalsWidget());
+const Focus = safe('Focus habits', async () => (await FocusHabits()) ?? null);
 const Habits = safe('Habits', () => HabitsCard());
 const Top3 = safe('Today’s top 3', () => PrioritiesWidget());
 const Improve = safe('Last night’s improvement', () => ImprovementWidget());
@@ -51,6 +53,7 @@ export default async function DashboardPage() {
   return (
     <div className="flex flex-col gap-4 p-4 sm:p-6">
       <DashboardHeader />
+      <Suspense fallback={null}><Focus /></Suspense>
       <S><Slip /></S>
       <DashboardGrid widgets={widgets} initial={savedLayout} />
     </div>

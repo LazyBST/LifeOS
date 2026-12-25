@@ -7,6 +7,8 @@ import { ToolError } from '../types';
 import { resolveRef, searchEntities } from '../resolver';
 import { admin } from '@/lib/supabase/admin';
 import { istDate, dueLabel } from '@/lib/time';
+import { habitStatuses } from '@/lib/domain/habits';
+import { bySortOrder } from '@/lib/domain/habit-focus';
 import { areaByName, getArea } from '@/lib/domain/areas';
 import { getGoal } from '@/lib/domain/goals';
 import { getProject, listProjects } from '@/lib/domain/projects';
@@ -237,7 +239,7 @@ const getTodaySchema = z.object({});
 
 const getToday: ToolDef<typeof getTodaySchema> = {
   name: 'get_today',
-  description: 'Overview for right now: overdue tasks, due today, the daily plan, habits due, spend today and journal status.',
+  description: 'Overview for right now: overdue tasks, due today, the daily plan, habits due, focus habits (in order, with streaks and never_miss_twice), spend today and journal status.',
   schema: getTodaySchema,
   part: 1,
   handler: async (_input, ctx) => {
@@ -252,7 +254,7 @@ const getToday: ToolDef<typeof getTodaySchema> = {
     // directly here rather than block get_today on work outside this part.
     const [{ data: plan }, { data: habits }, { data: journal }, { data: spendRows }] = await Promise.all([
       admin().from('daily_plans').select('*').eq('plan_date', today).maybeSingle(),
-      admin().from('habits').select('id,name,days_of_week').is('archived_at', null),
+      admin().from('habits').select('*').is('archived_at', null),
       admin().from('journal_entries').select('mood,body_md').eq('entry_date', today).maybeSingle(),
       admin().from('transactions').select('amount,kind').eq('occurred_on', today).is('deleted_at', null),
     ]);
@@ -269,6 +271,8 @@ const getToday: ToolDef<typeof getTodaySchema> = {
         .in('habit_id', habitsDue.map((h: { id: string }) => h.id));
       checkedIn = new Set((checkins ?? []).map((c: { habit_id: string }) => c.habit_id));
     }
+    // focus habits with their streaks; asked for only when there are any
+    const focus = (habits ?? []).some((h: { is_focus?: boolean }) => h.is_focus) ? (await habitStatuses(today)).filter((h) => h.is_focus && h.due).sort(bySortOrder) : [];
     const spendToday = (spendRows ?? [])
       .filter((r: { kind: string }) => r.kind === 'expense')
       .reduce((sum: number, r: { amount: number }) => sum + Number(r.amount), 0);
@@ -277,7 +281,8 @@ const getToday: ToolDef<typeof getTodaySchema> = {
       overdue: overdue.map((t) => ({ id: t.id, title: t.title, due_date: t.due_date })),
       due_today: dueToday.map((t) => ({ id: t.id, title: t.title, due_at: t.due_at })),
       plan: plan ? { plan_md: plan.plan_md, accepted_at: plan.accepted_at } : null,
-      habits_due: habitsDue.map((h: { id: string; name: string }) => ({ id: h.id, name: h.name, done: checkedIn.has(h.id) })),
+      habits_due: habitsDue.map((h: { id: string; name: string; is_focus?: boolean; sort_order?: number }) => ({ id: h.id, name: h.name, done: checkedIn.has(h.id), is_focus: h.is_focus ?? false, sort_order: h.sort_order ?? null })),
+      focus_habits: focus.map((h) => ({ id: h.id, name: h.name, sort_order: h.sort_order, done: h.done, missed: h.missed, skipped: h.skipped, current_streak: h.current_streak, best_streak: h.longest_streak, missed_yesterday: h.missed_yesterday, never_miss_twice: h.never_miss_twice })),
       spend_today: spendToday,
       journal: journal ? { mood: journal.mood, written: !!journal.body_md } : { mood: null, written: false },
     };
@@ -285,6 +290,7 @@ const getToday: ToolDef<typeof getTodaySchema> = {
     const lines = [
       `${overdue.length} overdue, ${dueToday.length} due today.`,
       habitsDue.length ? `${habitsDue.length - [...checkedIn].length} habit(s) still to check in.` : null,
+      focus.length ? `Focus habits: ${focus.filter((h) => h.done).length} of ${focus.filter((h) => !h.skipped).length} done.${focus.some((h) => h.never_miss_twice) ? ` Missed yesterday, so do not miss twice: ${focus.filter((h) => h.never_miss_twice).map((h) => h.name).join(', ')}.` : ''}` : null,
       spendToday > 0 ? `Spent so far today: ₹${spendToday.toFixed(2)}.` : null,
       summary.journal.written ? 'Journal written for today.' : "Haven't journaled today.",
     ].filter(Boolean);

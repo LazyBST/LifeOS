@@ -19,7 +19,7 @@ export type Insights = {
   priorityMix: { name: string; value: number }[];
   weeks: { week: string; done: number; pushed: number; score: number | null }[];
   hours: { hour: number; count: number }[];
-  streaks: { name: string; current: number; longest: number }[];
+  streaks: { name: string; focus?: boolean; current: number; longest: number }[];
   money: { month: string; income: number; spent: number }[];
   pages: { date: string; pages: number }[];
   summary: { doneWeek: number; pushedWeek: number; scoreWeek: number | null; bestStreak: number };
@@ -79,7 +79,7 @@ export async function loadInsights(today = istDate()): Promise<Insights> {
   for (const r of hourRows) { const h = new Date(new Date(r.completed_at).getTime() + 330 * 60_000).getUTCHours(); hourCount[h].count += 1; }
   void istDay;
 
-  const streaks = habits.map((h) => ({ name: h.name, current: h.current_streak, longest: h.longest_streak })).sort((a, b) => b.current - a.current || b.longest - a.longest).slice(0, 8);
+  const streaks = habits.map((h) => ({ name: h.name, focus: h.is_focus, current: h.current_streak, longest: h.longest_streak })).sort((a, b) => b.current - a.current || b.longest - a.longest).slice(0, 8);
 
   const months = Array.from({ length: 6 }, (_, i) => { const d = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1 - (5 - i), 1)); return d.toISOString().slice(0, 7); });
   const money = months.map((m) => ({

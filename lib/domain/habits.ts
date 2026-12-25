@@ -3,6 +3,8 @@ import { admin } from '@/lib/supabase/admin';
 import { areaByName } from './areas';
 import { addDays, istDate, istParts } from '@/lib/time';
 import { habitStreak } from './progress';
+import { bySortOrder, missedDay, moveToPosition, neverMissTwice, reorderWithin } from './habit-focus';
+import { getOrder } from './order';
 import type { Habit, HabitCheckin, TimeOfDay, UUID } from '@/lib/types/db';
 
 export type HabitInput = {
@@ -23,6 +25,7 @@ export type HabitInput = {
   start_time?: string | null;
   end_time?: string | null;
   gtask_title?: string | null;
+  is_focus?: boolean;
 };
 
 export type HabitPatch = Partial<HabitInput> & { archived_at?: string | null };
@@ -39,7 +42,15 @@ export type HabitStatus = Habit & {
   missed: boolean;
   current_streak: number;
   longest_streak: number;
+  is_focus: boolean;
+  sort_order: number | null;
+  /** due the day before and neither done nor skipped */
+  missed_yesterday: boolean;
+  /** a focus habit missed yesterday and not done yet: do not miss it twice */
+  never_miss_twice: boolean;
 };
+
+const NEEDS_0030 = 'Run supabase/migrations/0030_habit_focus_order.sql in Supabase first.';
 
 export async function listHabits(includeArchived = false): Promise<Habit[]> {
   let q = admin().from('habits').select('*');
@@ -71,9 +82,11 @@ export async function createHabit(input: HabitInput): Promise<Habit> {
     ...(input.start_time ? { start_time: input.start_time } : {}),
     ...(input.end_time ? { end_time: input.end_time } : {}),
     ...(input.gtask_title ? { gtask_title: input.gtask_title } : {}),
+    ...(input.is_focus ? { is_focus: true } : {}),
+    ...(await nextPlace()),
   };
   const { data, error } = await admin().from('habits').insert(row).select('*').single();
-  if (error) throw new Error(`habit_create: ${error.message}`);
+  if (error) throw new Error(`habit_create: ${error.message.includes('is_focus') ? NEEDS_0030 : error.message}`);
   const created = data as Habit;
   if (input.goal_id) await linkHabit(created.id, 'goal', input.goal_id).catch(() => undefined);
   if (input.task_id) await linkHabit(created.id, 'task', input.task_id).catch(() => undefined);
@@ -90,16 +103,54 @@ export async function updateHabit(id: UUID, patch: HabitPatch): Promise<Habit> {
     }
   }
   const row: Record<string, unknown> = {};
-  for (const k of ['name', 'emoji', 'time_of_day', 'kind', 'target_value', 'unit', 'days_of_week', 'reminder_time', 'goal_id', 'archived_at', 'start_time', 'end_time', 'gtask_title'] as const) {
+  for (const k of ['name', 'emoji', 'time_of_day', 'kind', 'target_value', 'unit', 'days_of_week', 'reminder_time', 'goal_id', 'archived_at', 'start_time', 'end_time', 'gtask_title', 'is_focus'] as const) {
     if (patch[k] !== undefined) row[k] = patch[k];
   }
   if (patch.area_id !== undefined) row.area_id = patch.area_id;
   else if (patch.area !== undefined) row.area_id = patch.area ? (await areaByName(patch.area))?.id ?? null : null;
   if (patch.start_time && patch.end_time && patch.end_time <= patch.start_time) throw new Error('A habit must end after it starts.');
+  if (Object.keys(row).length === 0) { // nothing to write (the database refuses an empty update)
+    const same = await getHabit(id);
+    if (!same) throw new Error(`No habit ${id}`);
+    return same;
+  }
   const { data, error } = await admin().from('habits').update(row).eq('id', id).select('*').single();
-  if (error) throw new Error(`habit_update: ${error.message.includes('start_time') || error.message.includes('gtask_title') ? 'run migration 0015 (and 0010) first' : error.message}`);
+  if (error) throw new Error(`habit_update: ${error.message.includes('is_focus') ? NEEDS_0030 : error.message.includes('start_time') || error.message.includes('gtask_title') ? 'run migration 0015 (and 0010) first' : error.message}`);
   return data as Habit;
 }
+
+/** A new habit goes to the end of the saved order. Nothing (so the column is left alone) until migration 0030 is run. */
+async function nextPlace(): Promise<{ sort_order?: number }> {
+  const { data, error } = await admin().from('habits').select('sort_order').is('archived_at', null).order('sort_order', { ascending: false }).limit(1);
+  return error ? {} : { sort_order: Math.floor(Number((data as { sort_order: number }[])[0]?.sort_order ?? 0)) + 1 };
+}
+
+/** Habits top first. Before migration 0030 it falls back to the older saved lists, so nothing moves in the meantime. */
+export async function inSavedOrder<T extends Habit>(habits: T[]): Promise<T[]> {
+  if (habits.every((h) => typeof h.sort_order === 'number')) return [...habits].sort(bySortOrder);
+  const groups: TimeOfDay[] = ['morning', 'afternoon', 'evening', 'any'];
+  const rank = new Map((await Promise.all(groups.map((g) => getOrder(`habits-${g}`)))).flat().map((id, i) => [id, i]));
+  const at = (h: T) => rank.get(h.id) ?? Infinity;
+  return habits.map((h, i) => ({ h, i })).sort((a, b) => (at(a.h) === at(b.h) ? a.i - b.i : at(a.h) - at(b.h))).map((x) => x.h);
+}
+
+/** Save the whole order as 1, 2, 3, ... writing only the habits whose place changed. */
+async function saveHabitOrder(change: (ids: string[]) => string[]): Promise<{ before: string[]; after: string[] }> {
+  const habits = (await listHabits()).sort(bySortOrder);
+  if (habits.some((h) => typeof h.sort_order !== 'number')) throw new Error(NEEDS_0030);
+  const before = habits.map((h) => h.id);
+  const after = change(before);
+  const now = new Map(habits.map((h) => [h.id, h.sort_order]));
+  const results = await Promise.all(after.map((id, i) => (now.get(id) === i + 1 ? null : admin().from('habits').update({ sort_order: i + 1 }).eq('id', id))));
+  const failed = results.find((r) => r?.error);
+  if (failed?.error) throw new Error(`habit_order: ${failed.error.message}`);
+  return { before, after };
+}
+
+/** Put these habits in this order among themselves; every other habit keeps its place. */
+export const reorderHabits = (ids: UUID[]) => saveHabitOrder((all) => reorderWithin(all, ids));
+/** Move one habit to a position in the whole list, 1 being the top. */
+export const placeHabit = (id: UUID, position: number) => saveHabitOrder((all) => moveToPosition(all, id, position));
 
 export async function archiveHabit(id: UUID): Promise<Habit> {
   return updateHabit(id, { archived_at: new Date().toISOString() });
@@ -124,17 +175,24 @@ export function habitDueOn(habit: Pick<Habit, 'days_of_week'>, date: string): bo
   return habit.days_of_week.includes(dow === 0 ? 7 : dow);
 }
 
-export async function checkinsBetween(from: string, to: string, habitId?: UUID): Promise<HabitCheckin[]> {
-  let q = admin().from('habit_checkins').select('*').gte('checkin_date', from).lte('checkin_date', to);
-  if (habitId) q = q.eq('habit_id', habitId);
-  else {
+export async function checkinsBetween(from: string, to: string, habitId?: UUID, /** only these habits */ habitIds?: UUID[]): Promise<HabitCheckin[]> {
+  let ids: string[] | null = habitId ? null : habitIds ?? null;
+  if (!habitId && !ids) {
     // every habit at once means every ACTIVE habit: archived ones count for nothing
     const { data: active } = await admin().from('habits').select('id').is('archived_at', null);
-    q = q.in('habit_id', (active ?? []).map((h: { id: string }) => h.id));
+    ids = (active ?? []).map((h: { id: string }) => h.id);
   }
-  const { data, error } = await q.order('checkin_date');
-  if (error) throw new Error(`habit_checkins: ${error.message}`);
-  return data as HabitCheckin[];
+  // the database hands out 1000 rows at a time, oldest first: without paging, a year of many habits would lose today
+  const out: HabitCheckin[] = [];
+  for (let page = 0; page < 60; page++) {
+    let q = admin().from('habit_checkins').select('*').gte('checkin_date', from).lte('checkin_date', to);
+    q = ids ? q.in('habit_id', ids) : q.eq('habit_id', habitId!);
+    const { data, error } = await q.order('checkin_date').order('id').range(page * 1000, page * 1000 + 999);
+    if (error) throw new Error(`habit_checkins: ${error.message}`);
+    out.push(...((data ?? []) as HabitCheckin[]));
+    if ((data ?? []).length < 1000) break;
+  }
+  return out;
 }
 
 /** Upsert today's check-in. `value` defaults to the habit's target. */
@@ -177,7 +235,8 @@ export async function streakFor(habit: Habit, today = istDate()): Promise<{ curr
 export async function habitStatuses(date = istDate()): Promise<HabitStatus[]> {
   const habits = await listHabits();
   const rows = await checkinsBetween(addDays(date, -365), date);
-  const extras = new Set((await habitDayTimes(date, date)).filter((o) => o.extra).map((o) => o.habit_id)); // moved here from another day
+  const yesterday = addDays(date, -1);
+  const extras = new Set((await habitDayTimes(yesterday, date)).filter((o) => o.extra).map((o) => `${o.habit_id}|${o.day}`)); // moved here from another day
   const byHabit = new Map<string, Record<string, number>>();
   for (const r of rows) {
     const m = byHabit.get(r.habit_id) ?? {};
@@ -193,11 +252,19 @@ export async function habitStatuses(date = istDate()): Promise<HabitStatus[]> {
       target: Number(h.target_value),
       checkins,
     });
+    const due = habitDueOn(h, date) || extras.has(`${h.id}|${date}`);
+    const done = value >= Number(h.target_value);
+    const missed_yesterday = missedDay({ date: yesterday, due: habitDueOn(h, yesterday) || extras.has(`${h.id}|${yesterday}`), createdAt: h.created_at, value: checkins[yesterday], target: Number(h.target_value) });
+    const is_focus = h.is_focus ?? false;
     return {
       ...h,
-      due: habitDueOn(h, date) || extras.has(h.id),
+      is_focus,
+      sort_order: h.sort_order ?? null,
+      missed_yesterday,
+      never_miss_twice: neverMissTwice({ focus: is_focus, missedYesterday: missed_yesterday, dueToday: due, doneToday: done, skippedToday: value === -2 }),
+      due,
       value: Math.max(0, value),
-      done: value >= Number(h.target_value),
+      done,
       missed: value === -1,
       skipped: value === -2,
       current_streak: current,

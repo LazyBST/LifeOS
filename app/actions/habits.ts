@@ -25,6 +25,7 @@ import {
   toggleHabitDay,
   unlinkHabit,
   updateHabit,
+  reorderHabits,
   type HabitLinkType,
 } from '@/lib/domain/habits';
 import { istDate } from '@/lib/time';
@@ -52,6 +53,17 @@ export async function updateHabitAction(id: string, patch: HabitPatch): Promise<
     const habit = await updateHabit(id, patch);
     revalidatePath('/', 'layout');
     return habit;
+  });
+}
+
+/** Save the order of these habits among themselves (a drag in one section); the others keep their places. */
+export async function reorderHabitsAction(ids: string[], opts?: SaveOptions): Promise<ActionResult<null>> {
+  return run(async () => {
+    await requireUser();
+    if (!Array.isArray(ids) || ids.length > 500 || ids.some((i) => typeof i !== 'string')) throw new Error('Bad order.');
+    await reorderHabits(ids);
+    refresh(opts);
+    return null;
   });
 }
 

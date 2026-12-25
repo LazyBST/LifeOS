@@ -1,3 +1,4 @@
+import { FocusStar } from '@/components/habits/FocusStar';
 import { cn } from '@/lib/utils';
 import type { HabitConsistencyItem } from '@/app/actions/analytics';
 // `import type` only — erased at compile time, so this server component never
@@ -20,6 +21,7 @@ export function HabitConsistency({ items }: Props) {
         <div key={habit.id} className="rounded-xl border border-border bg-card p-3">
           <div className="mb-2 flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 text-sm font-medium">
+              {habit.is_focus && <FocusStar className="mr-0" />}
               {habit.emoji && <span>{habit.emoji}</span>}
               <span className="truncate">{habit.name}</span>
             </div>

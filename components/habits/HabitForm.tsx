@@ -12,6 +12,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ClearableInput } from '@/components/ui/clearable-input';
+import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { createHabitAction, updateHabitAction } from '@/app/actions/habits';
@@ -47,6 +48,7 @@ type FormState = {
   end_time: string;
   gtask_title: string;
   area_id: string | null;
+  is_focus: boolean;
 };
 
 function toState(habit?: Habit | null): FormState {
@@ -63,6 +65,7 @@ function toState(habit?: Habit | null): FormState {
     end_time: habit?.end_time?.slice(0, 5) ?? '',
     gtask_title: habit?.gtask_title ?? '',
     area_id: habit?.area_id ?? null,
+    is_focus: habit?.is_focus ?? false,
   };
 }
 
@@ -111,6 +114,7 @@ export function HabitForm({ open, onOpenChange, mode, habit, areas, onSaved }: H
       end_time: state.end_time || null,
       gtask_title: state.gtask_title.trim() || null,
       area_id: state.area_id,
+      ...(state.is_focus !== (habit?.is_focus ?? false) ? { is_focus: state.is_focus } : {}),
     };
     const res =
       mode === 'create'
@@ -212,6 +216,11 @@ export function HabitForm({ open, onOpenChange, mode, habit, areas, onSaved }: H
               </div>
             </div>
           )}
+
+          <label className="flex items-center justify-between gap-3 rounded-lg border border-input px-3 py-2">
+            <span className="min-w-0"><span className="block text-sm font-medium"><span className="text-amber-500">★</span> Focus habit</span><span className="block text-xs text-muted-foreground">Shown first, in its own section, with its best streak and a warning after a missed day.</span></span>
+            <Switch aria-label="Focus habit" checked={state.is_focus} onCheckedChange={(v) => setState((s) => ({ ...s, is_focus: v }))} />
+          </label>
 
           <div className="space-y-1">
             <Label>Days of week (none = every day)</Label>

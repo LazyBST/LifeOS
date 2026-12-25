@@ -1,6 +1,6 @@
 # Life OS connector: every tool
 
-Generated from the code by `scripts/gen-mcp-docs.ts` (120 tools). Times are India time (IST); dates are `YYYY-MM-DD` or plain words like "tomorrow" where a parameter says so; times are `HH:MM`. Amounts are rupees with at most two decimals, handled as exact paise. **No tool deletes or restores anything.** Every change is recorded and can be reversed with `undo_last` or `undo_by_id`. A tool that changes many things at once previews first and only writes when called again with `apply: true`.
+Generated from the code by `scripts/gen-mcp-docs.ts` (121 tools). Times are India time (IST); dates are `YYYY-MM-DD` or plain words like "tomorrow" where a parameter says so; times are `HH:MM`. Amounts are rupees with at most two decimals, handled as exact paise. **No tool deletes or restores anything.** Every change is recorded and can be reversed with `undo_last` or `undo_by_id`. A tool that changes many things at once previews first and only writes when called again with `apply: true`.
 
 ## Reading and search
 
@@ -30,7 +30,7 @@ Example: `get({"type":"goal","id":"text"})`
 
 ### `get_today` (read only)
 
-Overview for right now: overdue tasks, due today, the daily plan, habits due, spend today and journal status.
+Overview for right now: overdue tasks, due today, the daily plan, habits due, focus habits (in order, with streaks and never_miss_twice), spend today and journal status.
 
 No parameters.
 
@@ -82,7 +82,7 @@ Example: `activity_log({})`
 
 ### `habit_create`
 
-Create a habit with an optional cadence (days of week), target and reminder time.
+Create a habit with an optional cadence (days of week), target and reminder time, as a focus habit if asked, at a position in the order (default: the end).
 
 | Parameter | Type | Required | Meaning |
 |---|---|---|---|
@@ -97,12 +97,14 @@ Create a habit with an optional cadence (days of week), target and reminder time
 | `area` | string |  |  |
 | `goal_ref` | string |  |  |
 | `task_ref` | string |  | attach as a sub-habit of this task |
+| `is_focus` | boolean |  | true = a focus habit: shown first, starred, with a warning the day after a miss. There is no limit on how many. |
+| `sort_order` | integer |  | position in the saved order of all habits, 1 = the top; the others shift to make room. To set several at once use habit_reorder. |
 
 Example: `habit_create({"name":"Deel"})`
 
 ### `habit_update`
 
-Update a habit found by name: cadence, target, reminder time, Area/goal link, archive it, its usual start and end time, or move it between morning, afternoon and evening. A change applies from now on: check-ins and the times of days already gone are not touched. (To change one day only, use habit_reschedule_instance.)
+Update a habit found by name: cadence, target, reminder time, Area/goal link, archive it, make it a focus habit or not, move it to a position in the order, its usual start and end time, or move it between morning, afternoon and evening. A change applies from now on: check-ins and the times of days already gone are not touched. (To change one day only, use habit_reschedule_instance.)
 
 | Parameter | Type | Required | Meaning |
 |---|---|---|---|
@@ -118,6 +120,8 @@ Update a habit found by name: cadence, target, reminder time, Area/goal link, ar
 | `area` | string |  |  |
 | `goal_ref` | string |  |  |
 | `archived` | boolean |  |  |
+| `is_focus` | boolean |  | true = a focus habit: shown first, starred, with a warning the day after a miss. There is no limit on how many. |
+| `sort_order` | integer |  | position in the saved order of all habits, 1 = the top; the others shift to make room. To set several at once use habit_reorder. |
 | `start_time` | string |  | the habit's usual start time from now on, HH:MM. Days already gone keep the time they had. |
 | `end_time` | string |  | the habit's usual end time from now on, HH:MM |
 | `clear_times` | boolean |  | true = the habit no longer has a usual start and end time (past days keep theirs) |
@@ -139,7 +143,7 @@ Example: `habit_checkin({"ref":"Deel"})`
 
 ### `habit_status` (read only)
 
-Today's (or a given date's) habit statuses: due, done, and streak for each.
+Today's (or a given date's) habit statuses: due, done, current and best streak, is_focus, sort_order, and never_miss_twice (a focus habit missed yesterday and not done yet today).
 
 | Parameter | Type | Required | Meaning |
 |---|---|---|---|
@@ -147,8 +151,19 @@ Today's (or a given date's) habit statuses: due, done, and streak for each.
 | `time_of_day` | morning \| afternoon \| evening \| any |  | only habits at that time of day |
 | `area` | string |  | only habits in this area (by name) |
 | `due_only` | boolean |  | only habits due that day |
+| `focus_only` | boolean |  | only focus habits, in the saved order (1 at the top) |
 
 Example: `habit_status({})`
+
+### `habit_reorder`
+
+Put habits in a given order, for example the focus habits. The habits named swap places among themselves; all the others stay where they are. To move just one habit, use habit_update with sort_order.
+
+| Parameter | Type | Required | Meaning |
+|---|---|---|---|
+| `habits` | array | yes | habit ids or names in the order they should appear, first at the top. Habits you leave out keep their places. |
+
+Example: `habit_reorder({"habits":["text"]})`
 
 ### `habit_skip`
 

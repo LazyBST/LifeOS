@@ -2,10 +2,11 @@
 import { useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
+import { FocusStar } from './FocusStar';
 import { unarchiveHabitAction } from '@/app/actions/habits';
 import { formatDate } from '@/lib/time';
 
-export type ArchivedHabit = { id: string; name: string; emoji: string | null; schedule: string; time: string | null; archivedOn: string };
+export type ArchivedHabit = { id: string; name: string; emoji: string | null; focus?: boolean; schedule: string; time: string | null; archivedOn: string };
 
 /** Habits that are paused. They appear nowhere else and count in no analytics until restored. */
 export function ArchivedHabits({ items }: { items: ArchivedHabit[] }) {
@@ -28,7 +29,7 @@ export function ArchivedHabits({ items }: { items: ArchivedHabit[] }) {
         <tbody className="divide-y">
           {items.map((h) => (
             <tr key={h.id}>
-              <td className="py-2 pr-3 font-medium">{h.emoji ? `${h.emoji} ` : ''}{h.name}{h.time ? <span className="ml-2 text-xs font-normal text-muted-foreground">{h.time}</span> : null}</td>
+              <td className="py-2 pr-3 font-medium">{h.focus && <FocusStar />}{h.emoji ? `${h.emoji} ` : ''}{h.name}{h.time ? <span className="ml-2 text-xs font-normal text-muted-foreground">{h.time}</span> : null}</td>
               <td className="py-2 pr-3 text-muted-foreground">{h.schedule}</td>
               <td className="py-2 pr-3 text-muted-foreground">{formatDate(h.archivedOn)}</td>
               <td className="py-2 text-right"><button type="button" disabled={pending} onClick={() => restore(h)} className="rounded-lg border px-3 py-1 text-xs font-medium hover:bg-muted disabled:opacity-50">Restore</button></td>

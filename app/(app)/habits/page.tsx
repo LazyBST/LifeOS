@@ -1,4 +1,4 @@
-import { habitStatuses, checkinsBetween, listHabits, listArchivedHabits } from '@/lib/domain/habits';
+import { habitStatuses, inSavedOrder, checkinsBetween, listHabits, listArchivedHabits } from '@/lib/domain/habits';
 import { ArchivedHabits } from '@/components/habits/ArchivedHabits';
 import { scheduleLabel } from '@/lib/domain/habit-rows';
 import { loadHabitRows } from '@/lib/domain/habit-rows';
@@ -10,7 +10,7 @@ import { HabitHeatmap } from '@/components/habits/HabitHeatmap';
 import { WidgetGrid, type GridItem } from '@/components/widgets/WidgetGrid';
 import { WidgetCard } from '@/components/dashboard/WidgetCard';
 import { StatTiles } from '@/components/analytics/Insights';
-import { getOrder } from '@/lib/domain/order';
+import { FocusStar } from '@/components/habits/FocusStar';
 import { getUiState } from '@/lib/domain/uistate';
 import type { ResponsiveLayouts } from 'react-grid-layout';
 
@@ -26,7 +26,7 @@ export default async function HabitsPage() {
     loadHabitRows(),
   ]);
   const archived = await listArchivedHabits().catch(() => []);
-  const orders = Object.fromEntries(await Promise.all((['morning', 'afternoon', 'evening', 'any'] as const).map(async (g) => [g, await getOrder(`habits-${g}`)])));
+  const ordered = await inSavedOrder(statuses);
 
   const checkinsByHabit = new Map<string, Record<string, number>>();
   for (const c of checkins) {
@@ -48,15 +48,15 @@ export default async function HabitsPage() {
           { label: 'Habits', value: String(allHabits.length) },
         ]} />
       </WidgetCard>) },
-    { id: 'board', w: 8, h: 14, minW: 5, minH: 8, node: <WidgetCard title="Habits" sub="Check in, edit, archive"><HabitBoard initialStatuses={statuses} areas={areas} rows={Object.fromEntries(rows)} orders={orders} /></WidgetCard> },
+    { id: 'board', w: 8, h: 14, minW: 5, minH: 8, node: <WidgetCard title="Habits" sub="Check in, edit, archive"><HabitBoard initialStatuses={ordered} areas={areas} rows={Object.fromEntries(rows)} /></WidgetCard> },
     { id: 'archived', w: 8, h: 8, minW: 4, minH: 5, node: (
       <WidgetCard title="Archived habits" sub={`${archived.length} paused · hidden from every widget and analytic until restored`}>
-        <ArchivedHabits items={archived.map((h) => ({ id: h.id, name: h.name, emoji: h.emoji, schedule: scheduleLabel(h.days_of_week), time: h.start_time ? `${h.start_time.slice(0, 5)}${h.end_time ? `–${h.end_time.slice(0, 5)}` : ''}` : null, archivedOn: (h.archived_at ?? '').slice(0, 10) }))} />
+        <ArchivedHabits items={archived.map((h) => ({ id: h.id, name: h.name, emoji: h.emoji, focus: h.is_focus, schedule: scheduleLabel(h.days_of_week), time: h.start_time ? `${h.start_time.slice(0, 5)}${h.end_time ? `–${h.end_time.slice(0, 5)}` : ''}` : null, archivedOn: (h.archived_at ?? '').slice(0, 10) }))} />
       </WidgetCard>) },
     ...allHabits.map((h): GridItem => ({
       id: `hm-${h.id}`, w: 4, h: 6, minW: 3, minH: 5,
       node: (
-        <WidgetCard title={`${h.emoji ? `${h.emoji} ` : ''}${h.name}`} sub={`🔥 ${streakByHabit.get(h.id)?.current_streak ?? 0} · best ${streakByHabit.get(h.id)?.longest_streak ?? 0} · click a day to change it`}>
+        <WidgetCard title={<>{h.is_focus && <FocusStar />}{h.emoji ? `${h.emoji} ` : ''}{h.name}</>} sub={`🔥 ${streakByHabit.get(h.id)?.current_streak ?? 0} · best ${streakByHabit.get(h.id)?.longest_streak ?? 0} · click a day to change it`}>
           <HabitHeatmap bare habit={h} checkins={checkinsByHabit.get(h.id) ?? {}} today={today} currentStreak={streakByHabit.get(h.id)?.current_streak ?? 0} longestStreak={streakByHabit.get(h.id)?.longest_streak ?? 0} />
         </WidgetCard>),
     })),

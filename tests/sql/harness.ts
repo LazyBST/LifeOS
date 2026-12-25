@@ -37,6 +37,8 @@ const MIGRATION_FILES = [
   '0026_miscellaneous_area.sql',
   '0027_statement_import.sql',
   '0028_transfers.sql',
+  '0029_connector_money.sql',
+  '0030_habit_focus_order.sql',
 ];
 
 // Supabase provides these for free; PGlite does not, so we stub the minimum
@@ -55,7 +57,7 @@ create role anon;
  * five migrations applied, in order. Every test should call this itself so
  * tests do not share state.
  */
-export async function freshDb(): Promise<PGlite> {
+export async function freshDb(opts: { before?: string } = {}): Promise<PGlite> {
   const db = new PGlite({ extensions: { pg_trgm, pgcrypto } });
 
   // pg_trgm / pgcrypto are real PGlite extensions (verified against the
@@ -63,6 +65,7 @@ export async function freshDb(): Promise<PGlite> {
   await db.exec(SUPABASE_STUBS);
 
   for (const file of MIGRATION_FILES) {
+    if (file === opts.before) break; // stop just before one migration, to test what it does to existing data
     const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8');
     await db.exec(sql);
   }

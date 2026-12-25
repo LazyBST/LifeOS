@@ -21,11 +21,12 @@ import { resolveRanked, type Candidate } from '../rank';
 import { parseDateIST, istInstant, formatDate, istDate } from '@/lib/time';
 import { admin } from '@/lib/supabase/admin';
 import { areaByName } from '@/lib/domain/areas';
+import { bySortOrder } from '@/lib/domain/habit-focus';
 import {
   createReminder, listReminders, cancelReminder,
 } from '@/lib/domain/reminders';
 import {
-  createHabit, updateHabit, getHabit, checkinHabit, habitStatuses, freezePastDayTimes, type HabitPatch,
+  createHabit, updateHabit, getHabit, checkinHabit, habitStatuses, freezePastDayTimes, placeHabit, type HabitPatch,
 } from '@/lib/domain/habits';
 import { getJournal, writeJournal } from '@/lib/domain/journal';
 import type { Reminder, UUID } from '@/lib/types/db';
@@ -190,6 +191,9 @@ const reminderCancel: ToolDef<typeof reminderCancelSchema> = {
 const TIME_OF_DAY = z.enum(['morning', 'afternoon', 'evening', 'any']);
 const HABIT_KIND = z.enum(['boolean', 'count']);
 
+const IS_FOCUS = z.boolean().optional().describe('true = a focus habit: shown first, starred, with a warning the day after a miss. There is no limit on how many.');
+const SORT_ORDER = z.number().int().min(1).max(1000).optional().describe('position in the saved order of all habits, 1 = the top; the others shift to make room. To set several at once use habit_reorder.');
+
 const habitCreateSchema = z.object({
   name: z.string().min(1),
   emoji: z.string().optional(),
@@ -202,11 +206,19 @@ const habitCreateSchema = z.object({
   area: z.string().optional(),
   goal_ref: z.string().optional(),
   task_ref: z.string().optional().describe('attach as a sub-habit of this task'),
+  is_focus: IS_FOCUS,
+  sort_order: SORT_ORDER,
 });
+
+/** Move a habit to a position and give back the habit with the place it ended up in. */
+async function placed<T extends { id: string; sort_order?: number | null }>(habit: T, position: number): Promise<T & { sort_order: number; order_before: string[] }> {
+  const { before, after } = await placeHabit(habit.id, position);
+  return { ...habit, sort_order: after.indexOf(habit.id) + 1, order_before: before };
+}
 
 const habitCreate: ToolDef<typeof habitCreateSchema> = {
   name: 'habit_create',
-  description: 'Create a habit with an optional cadence (days of week), target and reminder time.',
+  description: 'Create a habit with an optional cadence (days of week), target and reminder time, as a focus habit if asked, at a position in the order (default: the end).',
   schema: habitCreateSchema,
   part: 2,
   handler: async (input, ctx) => {
@@ -222,7 +234,7 @@ const habitCreate: ToolDef<typeof habitCreateSchema> = {
       if ('stop' in r) return r.stop;
       task_id = r.id;
     }
-    const habit = await createHabit({
+    let habit = await createHabit({
       name: input.name,
       emoji: input.emoji ?? null,
       time_of_day: input.time_of_day,
@@ -234,9 +246,11 @@ const habitCreate: ToolDef<typeof habitCreateSchema> = {
       area: input.area ?? null,
       goal_id,
       task_id,
+      is_focus: input.is_focus,
     });
+    if (input.sort_order !== undefined) habit = await placed(habit, input.sort_order);
     return {
-      message: `Created habit "${habit.name}".`,
+      message: `Created ${habit.is_focus ? 'focus ' : ''}habit "${habit.name}".`,
       cards: [{ kind: 'habit', title: habit.name, href: '/habits' }],
       touched: [{ type: 'habit', id: habit.id, title: habit.name }],
       data: { before: null, after: habit },
@@ -257,6 +271,8 @@ const habitUpdateSchema = z.object({
   area: z.string().optional(),
   goal_ref: z.string().optional(),
   archived: z.boolean().optional(),
+  is_focus: IS_FOCUS,
+  sort_order: SORT_ORDER,
   start_time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM, 24-hour, India time').optional().describe("the habit's usual start time from now on, HH:MM. Days already gone keep the time they had."),
   end_time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM, 24-hour, India time').optional().describe("the habit's usual end time from now on, HH:MM"),
   clear_times: z.boolean().optional().describe('true = the habit no longer has a usual start and end time (past days keep theirs)'),
@@ -265,7 +281,7 @@ const habitUpdateSchema = z.object({
 
 const habitUpdate: ToolDef<typeof habitUpdateSchema> = {
   name: 'habit_update',
-  description: "Update a habit found by name: cadence, target, reminder time, Area/goal link, archive it, its usual start and end time, or move it between morning, afternoon and evening. A change applies from now on: check-ins and the times of days already gone are not touched. (To change one day only, use habit_reschedule_instance.)",
+  description: "Update a habit found by name: cadence, target, reminder time, Area/goal link, archive it, make it a focus habit or not, move it to a position in the order, its usual start and end time, or move it between morning, afternoon and evening. A change applies from now on: check-ins and the times of days already gone are not touched. (To change one day only, use habit_reschedule_instance.)",
   schema: habitUpdateSchema,
   part: 2,
   handler: async (input, ctx) => {
@@ -303,12 +319,14 @@ const habitUpdate: ToolDef<typeof habitUpdateSchema> = {
       reminder_time: input.reminder_time,
       area: input.area,
       goal_id,
+      is_focus: input.is_focus,
       archived_at: input.archived === undefined ? undefined : input.archived ? new Date().toISOString() : null,
     };
-    const after = await updateHabit(before.id, patch);
+    const saved = await updateHabit(before.id, patch);
+    const after = input.sort_order === undefined ? saved : await placed(saved, input.sort_order);
     const when = timeChange ? (input.clear_times ? ' It no longer has a usual time' : ` Its usual time is now ${start}${end ? `–${end}` : ''}`) + ' from today on; past days are untouched.' : '';
     return {
-      message: `Updated habit "${after.name}".${group ? ` Now in the ${group}.` : ''}${when}`,
+      message: `Updated habit "${after.name}".${group ? ` Now in the ${group}.` : ''}${input.is_focus === undefined ? '' : input.is_focus ? ' It is a focus habit now.' : ' It is no longer a focus habit.'}${input.sort_order === undefined ? '' : ` It is number ${after.sort_order} in the order.`}${when}`,
       cards: [{ kind: 'habit', title: after.name, href: '/habits' }],
       touched: [{ type: 'habit', id: after.id, title: after.name }],
       data: { before, after },
@@ -368,11 +386,12 @@ const habitStatusSchema = z.object({
   time_of_day: z.enum(['morning', 'afternoon', 'evening', 'any']).optional().describe('only habits at that time of day'),
   area: z.string().optional().describe('only habits in this area (by name)'),
   due_only: z.boolean().optional().describe('only habits due that day'),
+  focus_only: z.boolean().optional().describe('only focus habits, in the saved order (1 at the top)'),
 });
 
 const habitStatus: ToolDef<typeof habitStatusSchema> = {
   name: 'habit_status',
-  description: "Today's (or a given date's) habit statuses: due, done, and streak for each.",
+  description: "Today's (or a given date's) habit statuses: due, done, current and best streak, is_focus, sort_order, and never_miss_twice (a focus habit missed yesterday and not done yet today).",
   schema: habitStatusSchema,
   part: 2,
   handler: async (input, ctx) => {
@@ -386,10 +405,11 @@ const habitStatus: ToolDef<typeof habitStatusSchema> = {
     }
     const area = input.area ? await areaByName(input.area) : null;
     if (input.area && !area) return { message: `No area called "${input.area}".` };
-    const statuses = (await habitStatuses(date)).filter((h) => (!input.time_of_day || h.time_of_day === input.time_of_day) && (!area || h.area_id === area.id) && (!input.due_only || h.due));
+    const statuses = (await habitStatuses(date)).filter((h) => (!input.time_of_day || h.time_of_day === input.time_of_day) && (!area || h.area_id === area.id) && (!input.due_only || h.due) && (!input.focus_only || h.is_focus));
+    if (input.focus_only) statuses.sort(bySortOrder);
     const due = statuses.filter((h) => h.due && !h.skipped);
-    if (due.length === 0) return { message: `No habits due ${dateEcho}.` };
-    const lines = due.map((h) => `${h.name}: ${h.done ? 'done' : 'not yet'} (${h.current_streak}-day streak)`);
+    if (due.length === 0) return { message: `No ${input.focus_only ? 'focus ' : ''}habits due ${dateEcho}.` };
+    const lines = due.map((h) => `${h.name}: ${h.done ? 'done' : 'not yet'} (${h.current_streak}-day streak${h.is_focus ? `, best ${h.longest_streak}${h.never_miss_twice ? ', missed yesterday so do not miss it twice' : ''}` : ''})`);
     return {
       message: `${dateEcho[0] === dateEcho[0].toUpperCase() ? dateEcho : dateEcho} — ${lines.join(', ')}`,
       cards: due.map((h) => ({

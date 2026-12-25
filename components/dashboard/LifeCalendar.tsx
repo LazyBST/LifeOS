@@ -1,4 +1,5 @@
 'use client';
+import { FocusStar } from '@/components/habits/FocusStar';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -264,7 +265,7 @@ function DayPanel({ cell, items, areas, onClose }: { cell: Cell; items: DetailIt
                       <li key={`${i.kind}-${i.id}-${i.date}`} className="flex items-center gap-1.5">
                         <span className={markCls}>{mark}</span>
                         <span className="rounded bg-muted px-1 text-[10px] font-semibold uppercase text-muted-foreground">{i.kind}</span>
-                        {i.href ? <Link href={i.href} className="truncate hover:underline">{i.title}</Link> : <span className="truncate">{i.title}</span>}
+                        {i.href ? <Link href={i.href} className="truncate hover:underline">{i.title}</Link> : <span className="truncate">{i.focus && <FocusStar />}{i.title}</span>}
                         {multi && <span className="ml-auto shrink-0 text-xs text-muted-foreground">{i.date.slice(5)}</span>}
                       </li>
                     ))}

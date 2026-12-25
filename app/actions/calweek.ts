@@ -15,7 +15,7 @@ export async function getCalendarWeekAction(weekStart: string): Promise<ActionRe
   });
 }
 
-export type DayBlock = { id: string; title: string; kind: 'event' | 'task' | 'habit'; color: string; area: string | null; start: number; end: number; done: boolean; /** Area > Goal > Project > Task, for the roll-up */ path: string[] };
+export type DayBlock = { id: string; title: string; kind: 'event' | 'task' | 'habit'; color: string; area: string | null; start: number; end: number; done: boolean; /** a focus habit */ focus?: boolean; /** Area > Goal > Project > Task, for the roll-up */ path: string[] };
 
 /** Everything with a time on one day (minutes from midnight, IST): events, tasks and habits, for the "how I spent my day" widget. */
 export async function timeUseDayAction(date: string): Promise<ActionResult<{ date: string; blocks: DayBlock[] }>> {
@@ -52,7 +52,7 @@ export async function timeUseDayAction(date: string): Promise<ActionResult<{ dat
         const path = b.kind === 'event' ? ['Calendar events', b.title]
           : b.kind === 'habit' ? [b.area ?? 'No area', 'Habits', b.title]
           : [b.area ?? 'No area', ...(goal && goalTitle.get(goal) ? [goalTitle.get(goal)!] : []), ...(proj ? [proj.title] : []), ...(t?.parent_task_id && parentTitle.get(t.parent_task_id) ? [parentTitle.get(t.parent_task_id)!] : []), b.title];
-        return { id: b.id, title: b.title, kind: b.kind, color: b.color ?? FALLBACK[b.kind], area: b.area ?? null, start, end: endDay > date ? 1440 : Math.max(mins(b.end), start), done: !!b.done, path };
+        return { id: b.id, title: b.title, kind: b.kind, color: b.color ?? FALLBACK[b.kind], area: b.area ?? null, start, end: endDay > date ? 1440 : Math.max(mins(b.end), start), done: !!b.done, ...(b.habit?.focus ? { focus: true } : {}), path };
       });
     return { date, blocks };
   });

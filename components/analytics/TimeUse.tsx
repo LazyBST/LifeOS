@@ -1,4 +1,5 @@
 'use client';
+import { FocusStar } from '@/components/habits/FocusStar';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { timeUseDayAction, type DayBlock } from '@/app/actions/calweek';
 import { dur, hhmm, timeUse, type Interval, type TreeNode } from '@/lib/domain/timeuse-math';
@@ -104,7 +105,7 @@ export function TimeUse() {
                 <ul className="space-y-1">
                   {use.items.map((i) => (
                     <li key={i.id} className="rounded-lg bg-muted/40 px-2 py-1">
-                      <div className="flex items-center gap-2"><span className="size-2 shrink-0 rounded-full" style={{ background: i.color }} /><span className="w-24 shrink-0 text-xs tabular-nums text-muted-foreground">{hhmm(i.start)}–{hhmm(i.end)}</span><span className="min-w-0 flex-1 truncate">{i.title}</span><span className="font-medium tabular-nums">{dur(i.minutes)}</span></div>
+                      <div className="flex items-center gap-2"><span className="size-2 shrink-0 rounded-full" style={{ background: i.color }} /><span className="w-24 shrink-0 text-xs tabular-nums text-muted-foreground">{hhmm(i.start)}–{hhmm(i.end)}</span><span className="min-w-0 flex-1 truncate">{blocks?.find((b) => b.id === i.id)?.focus && <FocusStar />}{i.title}</span><span className="font-medium tabular-nums">{dur(i.minutes)}</span></div>
                       {i.shared > 0 && <div className="ml-4 text-[11px] text-muted-foreground">{dur(i.alone)} alone · {dur(i.shared)} together with {i.with.join(', ')}</div>}
                     </li>
                   ))}

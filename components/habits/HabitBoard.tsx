@@ -7,7 +7,7 @@ import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { HabitRow, type HabitRowData } from '@/components/habits/HabitRow';
 import { HabitForm } from '@/components/habits/HabitForm';
-import { Reorderable } from '@/components/widgets/Reorderable';
+import { HabitOrderList } from '@/components/habits/HabitOrderList';
 import { archiveHabitAction } from '@/app/actions/habits';
 import type { HabitStatus } from '@/lib/domain/habits';
 import type { Area, Habit, TimeOfDay } from '@/lib/types/db';
@@ -18,18 +18,22 @@ const GROUPS: { key: TimeOfDay; label: string }[] = [
   { key: 'evening', label: 'Evening' },
   { key: 'any', label: 'No Type' },
 ];
+/** Focus habits come first in a section of their own, and only there. */
+const sectionsOf = (statuses: HabitStatus[]) => [
+  ...(statuses.some((s) => s.is_focus) ? [{ key: 'focus', label: '★ Focus', items: statuses.filter((s) => s.is_focus) }] : []),
+  ...GROUPS.map((g) => ({ ...g, items: statuses.filter((s) => !s.is_focus && s.time_of_day === g.key) })),
+];
 
 type HabitBoardProps = {
+  /** in the saved order, top first */
   initialStatuses: HabitStatus[];
   areas: Area[];
   /** compact-row data per habit id (today, streaks, last 7 days) */
   rows: Record<string, HabitRowData>;
-  /** saved order per time-of-day group */
-  orders?: Record<string, string[]>;
 };
 
 /** Habits board grouped Morning / Afternoon / Evening / No Type (spec section 6). */
-export function HabitBoard({ initialStatuses, areas, rows, orders = {} }: HabitBoardProps) {
+export function HabitBoard({ initialStatuses, areas, rows }: HabitBoardProps) {
   const [statuses, setStatuses] = useState(initialStatuses);
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<HabitStatus | null>(null);
@@ -69,10 +73,10 @@ export function HabitBoard({ initialStatuses, areas, rows, orders = {} }: HabitB
       </div>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        {GROUPS.map((g) => {
-          const items = statuses.filter((s) => s.time_of_day === g.key);
+        {sectionsOf(statuses).map((g) => {
+          const items = g.items;
           return (
-            <div key={g.key} className="space-y-2">
+            <div key={g.key} className={`space-y-2 ${g.key === 'focus' ? 'xl:col-span-2' : ''}`}>
               <h2 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                 {g.label} {items.length > 0 && <span className="text-xs">({items.length})</span>}
               </h2>
@@ -82,7 +86,7 @@ export function HabitBoard({ initialStatuses, areas, rows, orders = {} }: HabitB
                     No habits
                   </p>
                 )}
-                <Reorderable orderKey={`habits-${g.key}`} order={orders[g.key] ?? []} className="flex flex-col gap-2" items={items.filter((item) => rows[item.id]).map((item) => ({ id: item.id, node: <HabitRow h={rows[item.id]} onEdit={() => setEditing(item)} onArchive={() => handleArchive(item.id)} /> }))} />
+                <HabitOrderList listKey={`habits-${g.key}`} className="flex flex-col gap-2" items={items.filter((item) => rows[item.id]).map((item) => ({ id: item.id, node: <HabitRow h={rows[item.id]} onEdit={() => setEditing(item)} onArchive={() => handleArchive(item.id)} /> }))} />
               </div>
             </div>
           );

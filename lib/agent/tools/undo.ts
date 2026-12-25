@@ -14,7 +14,7 @@ import type { Inverse } from './kit';
 import { getRun, saveRun } from '@/lib/domain/pomodoro';
 import { setBudget } from '@/lib/domain/budgeting';
 import { setNotes } from '@/lib/domain/notes';
-import { archiveHabit, linkHabit, unlinkHabit, updateHabit, type HabitPatch } from '@/lib/domain/habits';
+import { archiveHabit, linkHabit, reorderHabits, unlinkHabit, updateHabit, type HabitPatch } from '@/lib/domain/habits';
 import { writeJournal } from '@/lib/domain/journal';
 import { undoLogReading } from '@/lib/domain/books';
 import type { Book } from '@/lib/types/db';
@@ -46,6 +46,7 @@ function habitPatch(h: Habit): HabitPatch {
     name: h.name, emoji: h.emoji, time_of_day: h.time_of_day, kind: h.kind, target_value: h.target_value,
     unit: h.unit, days_of_week: h.days_of_week, reminder_time: h.reminder_time, area_id: h.area_id,
     goal_id: h.goal_id, archived_at: h.archived_at, start_time: h.start_time ?? null, end_time: h.end_time ?? null,
+    is_focus: h.is_focus, // left alone when the record is older than focus habits
   };
 }
 
@@ -67,6 +68,7 @@ async function runInverse(ops: Inverse[]): Promise<number> {
       case 'project_patch': await updateProject(o.id, o.patch as ProjectPatch); break;
       case 'goal_patch': await updateGoal(o.id, o.patch as GoalPatch); break;
       case 'habit_patch': await updateHabit(o.id, o.patch as HabitPatch); break;
+      case 'habit_order': await reorderHabits(o.ids); break;
       case 'habit_day':
         if (o.value === null) await admin().from('habit_checkins').delete().eq('habit_id', o.habit_id).eq('checkin_date', o.date);
         else await admin().from('habit_checkins').upsert({ habit_id: o.habit_id, checkin_date: o.date, value: o.value, note: o.note ?? null }, { onConflict: 'habit_id,checkin_date' });
@@ -163,6 +165,8 @@ export async function reverseOne(action: AgentAction): Promise<string> {
     case 'habit_update': {
       const before = action.before as Habit;
       await updateHabit(before.id, habitPatch(before));
+      const order = (action.after as { order_before?: string[] } | null)?.order_before;
+      if (order) await reorderHabits(order);
       return `Reverted habit "${before.name}"`;
     }
     case 'habit_checkin': {

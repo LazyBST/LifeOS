@@ -14,7 +14,7 @@ export async function LinkedHabits({ entityType, entityId, areaId, title }: { en
       <div className="flex flex-col gap-1.5">
         {mine.map((h) => <LinkedHabitRow key={h.id} h={h} entityType={entityType} entityId={entityId} />)}
       </div>
-      <HabitPicker entityType={entityType} entityId={entityId} areaId={areaId} options={all.filter((h) => !ids.has(h.id)).map((h) => ({ id: h.id, name: h.name, emoji: h.emoji }))} />
+      <HabitPicker entityType={entityType} entityId={entityId} areaId={areaId} options={all.filter((h) => !ids.has(h.id)).map((h) => ({ id: h.id, name: h.name, emoji: h.emoji, focus: h.is_focus }))} />
     </section>
   );
 }

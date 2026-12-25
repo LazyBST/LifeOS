@@ -1,4 +1,5 @@
 'use client';
+import { FocusStar } from '@/components/habits/FocusStar';
 import { Bar, BarChart, CartesianGrid, Cell, ComposedChart, Legend, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
 const GRID = { stroke: 'currentColor', className: 'text-border' };
@@ -88,14 +89,14 @@ export function HourBars({ hours }: { hours: { hour: number; count: number }[] }
   );
 }
 
-export function StreakBars({ streaks }: { streaks: { name: string; current: number; longest: number }[] }) {
+export function StreakBars({ streaks }: { streaks: { name: string; focus?: boolean; current: number; longest: number }[] }) {
   if (streaks.length === 0) return <Empty text="No habits yet." />;
   const max = Math.max(1, ...streaks.map((s) => s.longest));
   return (
     <ul className="space-y-2">
       {streaks.map((s) => (
         <li key={s.name} className="text-xs">
-          <div className="flex items-center justify-between"><span className="truncate font-medium">{s.name}</span><span className="text-muted-foreground">🔥 {s.current} <span className="opacity-60">· best {s.longest}</span></span></div>
+          <div className="flex items-center justify-between"><span className="truncate font-medium">{s.focus && <FocusStar />}{s.name}</span><span className="text-muted-foreground">🔥 {s.current} <span className="opacity-60">· best {s.longest}</span></span></div>
           <div className="relative mt-1 h-2 overflow-hidden rounded-full bg-muted">
             <div className="absolute inset-y-0 left-0 rounded-full bg-amber-200 dark:bg-amber-500/30" style={{ width: `${(s.longest / max) * 100}%` }} />
             <div className="absolute inset-y-0 left-0 rounded-full bg-amber-500" style={{ width: `${(s.current / max) * 100}%` }} />

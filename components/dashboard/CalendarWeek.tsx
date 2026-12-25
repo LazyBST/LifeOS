@@ -7,6 +7,8 @@ import { moveHabitOccurrenceAction, setHabitDayAction, setHabitDayTimeAction } f
 import { nextMark, type DayMark } from '@/lib/domain/habit-state';
 import { completeTaskAction, reopenTaskAction, updateTaskAction } from '@/app/actions/tasks';
 import { undoEventEditAction, updateEventAction } from '@/app/actions/calevents';
+import { FocusStar } from '@/components/habits/FocusStar';
+import { HabitOrderList } from '@/components/habits/HabitOrderList';
 import { EventDialog, type DialogTarget } from './EventDialog';
 import type { WeekBlock, WeekData } from '@/lib/domain/calweek';
 import { applyShow, CAL_SHOW_LABEL, type CalShow } from '@/lib/domain/calendar-view';
@@ -218,6 +220,8 @@ export function CalendarWeek({ initial = null }: { initial?: WeekData | null } =
       ...d,
       blocks: d.blocks.map((x) => (x.kind === 'habit' && x.habit && x.habit.id === id && x.habit.date === date ? { ...x, done: flags.done, habit: { ...x.habit, missed: flags.missed, skipped: flags.skipped } } : x)),
       untimed: d.untimed.map((x) => (x.kind === 'habit' && x.id === id && x.date === date ? { ...x, ...flags } : x)),
+      // the streak and any warning are worked out by the quiet refresh; a tick (or a skip) clears the warning at once
+      focus: d.focus?.map((x) => (x.id === id && x.date === date ? { ...x, ...flags, warn: x.warn && !flags.done && !flags.skipped } : x)),
     }));
   };
 
@@ -389,6 +393,7 @@ export function CalendarWeek({ initial = null }: { initial?: WeekData | null } =
     return () => { el.removeEventListener('touchstart', start); el.removeEventListener('touchmove', move); el.removeEventListener('touchend', end); el.removeEventListener('touchcancel', end); el.removeEventListener('wheel', wheel); };
   }, [minuteAt, setRow]);
 
+  const focusToday = mode === 'day' ? (data?.focus ?? []).filter((f) => f.date === focus) : [];
   const bars = (data?.bars ?? []).filter((b) => b.to >= days[0] && b.from <= days[days.length - 1]);
 
   return (
@@ -449,6 +454,20 @@ export function CalendarWeek({ initial = null }: { initial?: WeekData | null } =
         </div>
       )}
 
+      {focusToday.length > 0 && (
+        <section aria-label="Focus habits" className="max-h-[35%] shrink-0 overflow-y-auto rounded-xl border border-amber-300/70 bg-card p-2 dark:border-amber-500/40">
+          <h2 className="mb-1.5 flex items-baseline gap-2 px-1 text-xs font-semibold"><span><span className="text-amber-500">★</span> Focus</span><span className="font-normal text-muted-foreground">{focusToday.filter((f) => f.done).length} of {focusToday.filter((f) => !f.skipped).length} done</span></h2>
+          <HabitOrderList listKey="habits-focus-calendar" quiet onSaved={() => void load(ws, true)} className="flex flex-col gap-1" items={focusToday.map((f) => ({ id: f.id, node: (
+            <div data-warn={f.warn || undefined} className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg border px-2 py-1 text-[13px] ${f.warn ? 'border-orange-400 bg-orange-50 dark:border-orange-500/60 dark:bg-orange-500/10' : 'border-border'} ${f.skipped ? 'opacity-50' : ''}`}>
+              <Tick done={f.done} missed={f.missed} skipped={f.skipped} label={`${f.title}, focus: tap to change (done, missed, skipped, clear)`} title={f.done ? 'Done · tap: missed' : f.missed ? 'Missed · tap: skipped' : f.skipped ? 'Skipped · tap: clear' : 'Tap: done'} onClick={() => void cycleHabit(f.id, f.date, f.done ? 'done' : f.missed ? 'missed' : f.skipped ? 'skipped' : 'none')} />
+              <button type="button" onClick={(e) => setMenu({ kind: 'habit', id: f.id, title: f.title, date: f.date, done: f.done, missed: f.missed, skipped: f.skipped, href: `/habits#habit-${f.id}`, x: e.clientX, y: e.clientY })} className={`min-w-0 flex-1 truncate text-left font-medium ${f.done ? 'line-through opacity-60' : ''}`}><FocusStar />{f.emoji ? `${f.emoji} ` : ''}{f.title}{f.time && <span className="ml-1.5 text-[11px] font-normal tabular-nums text-muted-foreground">{f.time}</span>}</button>
+              {f.warn && <span className="text-[11px] font-medium text-orange-700 dark:text-orange-300">Missed yesterday. Never miss twice.</span>}
+              <span className="shrink-0 text-xs font-semibold tabular-nums text-amber-600 dark:text-amber-400" title="Current streak and best streak">🔥{f.streak} <span className="font-normal text-muted-foreground">best {f.best}</span></span>
+            </div>
+          ) }))} />
+        </section>
+      )}
+
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto rounded-xl border border-border bg-card" style={{ overscrollBehavior: 'contain' }}>
         <div className="grid text-xs" style={{ gridTemplateColumns: `52px repeat(${days.length}, minmax(${mode === 'week' ? 90 : 240}px, 1fr))`, minWidth: mode === 'week' ? 680 : 360 }}>
           <div className="sticky top-0 z-20 bg-card" />
@@ -477,7 +496,8 @@ export function CalendarWeek({ initial = null }: { initial?: WeekData | null } =
           <div className="px-1 py-1 text-[11px] text-muted-foreground">All day / anytime</div>
           {days.map((d) => {
             const allDay = (data?.allDay ?? []).filter((a) => a.date === d);
-            const any = (data?.untimed ?? []).filter((u) => u.date === d);
+            // in the day view a focus habit is in the Focus section above, not here as well
+            const any = (data?.untimed ?? []).filter((u) => u.date === d && !(u.focus && mode === 'day'));
             return (
               <div key={d} className="flex flex-col gap-1 border-l border-border p-1">
                 {allDay.map((a) => (
@@ -486,7 +506,7 @@ export function CalendarWeek({ initial = null }: { initial?: WeekData | null } =
                 {any.map((u) => u.kind === 'habit' ? (
                   <div key={`h-${u.id}`} style={tinted(u.color)} className={`flex items-center gap-1 truncate rounded border px-1.5 py-0.5 text-left text-[12px] ${u.color ? '' : KIND.habit} ${u.done ? 'line-through opacity-60' : ''} ${u.skipped ? 'border-dashed line-through opacity-40' : ''}`}>
                     <Tick done={u.done} missed={!!u.missed} skipped={!!u.skipped} label={`${u.title}: tap to change (done, missed, skipped, clear)`} title={u.done ? 'Done · tap: missed' : u.missed ? 'Missed · tap: skipped' : u.skipped ? 'Skipped · tap: clear' : 'Tap: done'} onClick={() => void cycleHabit(u.id, d, u.done ? 'done' : u.missed ? 'missed' : u.skipped ? 'skipped' : 'none')} />
-                    <button type="button" onClick={(e) => setMenu({ kind: 'habit', id: u.id, title: u.title, date: d, done: u.done, missed: !!u.missed, skipped: !!u.skipped, href: `/habits#habit-${u.id}`, x: e.clientX, y: e.clientY })} className="min-w-0 flex-1 truncate text-left"><RepeatMark />{u.emoji ? `${u.emoji} ` : ''}{u.title}</button>
+                    <button type="button" onClick={(e) => setMenu({ kind: 'habit', id: u.id, title: u.title, date: d, done: u.done, missed: !!u.missed, skipped: !!u.skipped, href: `/habits#habit-${u.id}`, x: e.clientX, y: e.clientY })} className="min-w-0 flex-1 truncate text-left">{u.focus ? <FocusStar className="mr-0.5" /> : <RepeatMark />}{u.emoji ? `${u.emoji} ` : ''}{u.title}</button>
                   </div>
                 ) : (
                   <div key={`t-${u.id}`} style={tinted(u.color)} className={`flex items-center gap-1 truncate rounded border px-1.5 py-0.5 text-[12px] ${u.color ? '' : KIND.task} ${u.done ? 'line-through opacity-60' : ''}`}>
@@ -609,7 +629,7 @@ function Block({ b, p, top, height, detailed, row, days, day, onMove, onEvent, o
   const noClickAfterDrag = (e: React.MouseEvent) => { if (justDragged.current) { e.preventDefault(); e.stopPropagation(); } };
   const label = (
     <>
-      <span className="font-semibold">{b.event?.recurring ? '↻ ' : ''}{b.kind === 'habit' && <RepeatMark />}{b.habit?.emoji ? `${b.habit.emoji} ` : ''}{b.title}</span>
+      <span className="font-semibold">{b.event?.recurring ? '↻ ' : ''}{b.kind === 'habit' && (b.habit?.focus ? <FocusStar className="mr-0.5" /> : <RepeatMark />)}{b.habit?.emoji ? `${b.habit.emoji} ` : ''}{b.title}</span>
       {(detailed || shownH >= 40) && <span className="block text-[11px] opacity-70">{range}{b.kind === 'task' ? ' · task' : b.kind === 'habit' ? ' · habit' : ''}</span>}
     </>
   );

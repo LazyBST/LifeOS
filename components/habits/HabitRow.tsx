@@ -4,12 +4,16 @@ import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { checkinHabitAction, setHabitDayAction } from '@/app/actions/habits';
+import { neverMissTwice } from '@/lib/domain/habit-focus';
+import { FocusStar } from './FocusStar';
 import { MARK_LABEL, nextMark, type DayMark } from '@/lib/domain/habit-state';
 
 export type WeekDay = { date: string; due: boolean; done: boolean; /** marked missed by hand */ missed: boolean; /** skipped: neither helps nor hurts */ skipped?: boolean };
 export type HabitRowData = {
   id: string; name: string; emoji: string | null; kind: 'boolean' | 'count'; target: number; unit: string | null;
   value: number; done: boolean; streak: number; longest: number; schedule: string; week: WeekDay[]; today: string; start?: string | null; end?: string | null;
+  /** a focus habit: starred, with its best streak in view */
+  focus?: boolean; /** it was due yesterday and neither done nor skipped */ missedYesterday?: boolean;
 };
 
 const SHORT = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -35,6 +39,9 @@ export function HabitRow({ h, onUnlink, onEdit, onArchive }: { h: HabitRowData; 
 
   const markOfDay = (d?: WeekDay): DayMark => (d?.done ? 'done' : d?.missed ? 'missed' : d?.skipped ? 'skipped' : 'none');
   const todayMark = markOfDay(week.find((d) => d.date === h.today));
+  // worked out from the row itself, so the warning goes the moment you tick today (or correct yesterday)
+  const yesterdayMark = markOfDay(week[week.length - 2]);
+  const warn = neverMissTwice({ focus: !!h.focus, missedYesterday: !!h.missedYesterday && yesterdayMark !== 'done' && yesterdayMark !== 'skipped', dueToday: !!week.find((d) => d.date === h.today)?.due, doneToday: todayMark === 'done', skippedToday: todayMark === 'skipped' });
   const doneCount = week.filter((d) => d.due && d.done).length;
   const dueCount = week.filter((d) => d.due && !d.skipped).length;
 
@@ -65,7 +72,7 @@ export function HabitRow({ h, onUnlink, onEdit, onArchive }: { h: HabitRowData; 
   }
 
   return (
-    <div id={`habit-${h.id}`} className="scroll-mt-24 rounded-xl border border-border/70 bg-card/60 px-2.5 py-1.5">
+    <div id={`habit-${h.id}`} data-warn={warn || undefined} className={`scroll-mt-24 rounded-xl border px-2.5 py-1.5 ${warn ? 'border-orange-400 bg-orange-50 dark:border-orange-500/60 dark:bg-orange-500/10' : 'border-border/70 bg-card/60'}`}>
       <div className="flex items-center gap-2">
         <button
           type="button"
@@ -80,7 +87,7 @@ export function HabitRow({ h, onUnlink, onEdit, onArchive }: { h: HabitRowData; 
         >{todayMark === 'missed' ? '✕' : todayMark === 'skipped' ? '–' : '✓'}</button>
         <button type="button" onClick={() => setOpen((o) => !o)} className="min-w-0 flex-1 truncate text-left text-sm font-medium" title="Details">
           {h.start && <span className="mr-1.5 text-xs font-normal tabular-nums text-muted-foreground">{h.start}{h.end ? `–${h.end}` : ''}</span>}
-          {h.emoji ? `${h.emoji} ` : ''}{h.name}
+          {h.focus && <FocusStar />}{h.emoji ? `${h.emoji} ` : ''}{h.name}
           {h.kind === 'count' && <span className="ml-1.5 text-xs font-normal text-muted-foreground">{value}/{h.target}{h.unit ? ` ${h.unit}` : ''}</span>}
         </button>
         <div className="flex shrink-0 gap-0.5" role="group" aria-label="Last 7 days">
@@ -101,9 +108,10 @@ export function HabitRow({ h, onUnlink, onEdit, onArchive }: { h: HabitRowData; 
             >{SHORT[dow(d.date)]}</button>
           ))}
         </div>
-        <span className="w-9 shrink-0 text-right text-xs font-semibold tabular-nums text-amber-600 dark:text-amber-400" title={`Current streak (longest ${h.longest})`}>🔥{h.streak}</span>
+        <span className={`${h.focus ? '' : 'w-9 '}shrink-0 text-right text-xs font-semibold tabular-nums text-amber-600 dark:text-amber-400`} title={`Current streak (longest ${h.longest})`}>🔥{h.streak}{h.focus && <span className="ml-1 font-normal text-muted-foreground">best {h.longest}</span>}</span>
         <button type="button" onClick={() => setOpen((o) => !o)} aria-label="Details" aria-expanded={open} className="shrink-0 rounded px-1 text-muted-foreground hover:bg-muted">⋯</button>
       </div>
+      {warn && <p className="mt-1 pl-8 text-xs font-medium text-orange-700 dark:text-orange-300">Missed yesterday. Never miss twice.</p>}
       {open && (
         <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-border/60 pt-1.5 text-xs text-muted-foreground">
           <span>{h.schedule}</span>
