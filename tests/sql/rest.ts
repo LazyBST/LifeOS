@@ -4,10 +4,19 @@ import type { PGlite } from '@electric-sql/pglite';
 
 type Row = Record<string, unknown>;
 export function restOver(db: PGlite) {
-  return { from: (table: string) => {
+  return {
+    /** functions that return rows, called by argument name */
+    rpc: async (fn: string, input: Row) => {
+      const names = Object.keys(input), arg = (v: unknown) => (v && typeof v === 'object' ? JSON.stringify(v) : v);
+      try {
+        const r = await db.query<{ r: Row }>(`select to_jsonb(x) as r from "${fn}"(${names.map((n, i) => `"${n}" => $${i + 1}`).join(', ')}) x`, names.map((n) => arg(input[n])));
+        return { data: r.rows.map((x) => x.r), error: null };
+      } catch (e) { const x = e as { message: string; code?: string }; return { data: null, error: { message: x.message, code: x.code } }; }
+    },
+    from: (table: string) => {
     const args: unknown[] = [], where: string[] = [], sorts: string[] = [];
     const $ = (v: unknown) => `$${args.push(v)}`;
-    let kind: 'select' | 'insert' | 'upsert' | 'update' | 'delete' = 'select', body: Row[] = [], conflict = '', one: 'one' | 'maybe' | null = null, lim = 1000, off = 0;
+    let kind: 'select' | 'insert' | 'upsert' | 'update' | 'delete' = 'select', body: Row[] = [], conflict = '', skip = false, one: 'one' | 'maybe' | null = null, lim = 1000, off = 0;
     const q: Record<string, unknown> = {};
     const add = (name: string, fn: (...a: never[]) => void) => { q[name] = (...a: never[]) => { fn(...a); return q; }; };
     for (const [n, op] of [['eq', '='], ['neq', '<>'], ['gte', '>='], ['lte', '<='], ['gt', '>'], ['lt', '<']] as const) add(n, (c: string, v: unknown) => { where.push(`"${c}" ${op} ${$(v)}`); });
@@ -30,7 +39,7 @@ export function restOver(db: PGlite) {
     add('range', (a: number, b: number) => { off = a; lim = Math.min(1000, b - a + 1); });
     add('single', () => { one = 'one'; }); add('maybeSingle', () => { one = 'maybe'; });
     add('insert', (r: Row | Row[]) => { kind = 'insert'; body = [r].flat() as Row[]; });
-    add('upsert', (r: Row | Row[], o: { onConflict: string }) => { kind = 'upsert'; body = [r].flat() as Row[]; conflict = o.onConflict; });
+    add('upsert', (r: Row | Row[], o: { onConflict: string; ignoreDuplicates?: boolean }) => { kind = 'upsert'; body = [r].flat() as Row[]; conflict = o.onConflict; skip = !!o.ignoreDuplicates; });
     add('update', (r: Row) => { kind = 'update'; body = [r]; }); add('delete', () => { kind = 'delete'; });
     const run = async () => {
       const w = where.length ? ` where ${where.join(' and ')}` : '', t = `"${table}"`;
@@ -41,7 +50,7 @@ export function restOver(db: PGlite) {
         const cols = Object.keys(body[0]).filter((c) => body[0][c] !== undefined), list = cols.map((c) => `"${c}"`).join(', ');
         const from = `jsonb_populate_recordset(null::${t}, ${$(JSON.stringify(body))}::jsonb)`;
         if (kind === 'update') sql = `update ${t} set (${list}) = (select ${list.replace(/"(\w+)"/g, 'b."$1"')} from ${from} b)${w} returning to_jsonb(${t}) as r`;
-        else sql = `insert into ${t} (${list}) select ${list} from ${from}${kind === 'upsert' ? ` on conflict (${conflict}) do update set ${cols.map((c) => `"${c}" = excluded."${c}"`).join(', ')}` : ''} returning to_jsonb(${t}) as r`;
+        else sql = `insert into ${t} (${list}) select ${list} from ${from}${kind === 'upsert' ? ` on conflict (${conflict}) do ${skip ? 'nothing' : `update set ${cols.map((c) => `"${c}" = excluded."${c}"`).join(', ')}`}` : ''} returning to_jsonb(${t}) as r`;
       }
       try {
         const rows = (await db.query<{ r: Row }>(sql, args)).rows.map((x) => x.r);
@@ -51,5 +60,6 @@ export function restOver(db: PGlite) {
     };
     q.then = (ok: (v: unknown) => unknown, no?: (e: unknown) => unknown) => run().then(ok, no);
     return q;
-  } };
+  },
+  };
 }

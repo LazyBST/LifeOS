@@ -12,8 +12,8 @@ const dir = fs.existsSync(ROOT) ? fs.readdirSync(ROOT).filter((d) => fs.existsSy
 const sql = (p: string) => fs.readFileSync(path.resolve(__dirname, '../../supabase', p), 'utf8');
 const TABLES = ['areas', 'statuses', 'goals', 'projects', 'tasks', 'habits', 'habit_checkins', 'habit_day_times', 'habit_links', 'ui_state', 'task_events'];
 
-async function copyOfRealData(): Promise<PGlite> {
-  const db = await freshDb({ before: '0031_habit_instance_tasks.sql' });
+async function copyOfRealData(before: string): Promise<PGlite> {
+  const db = await freshDb({ before });
   await db.exec('set session_replication_role = replica'); // load rows exactly as saved, without triggers touching them
   for (const t of TABLES) {
     await db.exec(`delete from "${t}"`);
@@ -42,7 +42,7 @@ async function picture(db: PGlite) {
 
 describe.skipIf(!dir)('migration 0031 on a copy of the real data', () => {
   test('every habit, task, check-in and streak is the same after it, after running it twice, and after the rollback', async () => {
-    const db = await copyOfRealData();
+    const db = await copyOfRealData('0031_habit_instance_tasks.sql');
     const before = await picture(db);
     expect(before.counts.reduce((a, b) => a + b, 0)).toBeGreaterThan(100); // there is something to compare
     const up = sql('migrations/0031_habit_instance_tasks.sql');
@@ -56,5 +56,35 @@ describe.skipIf(!dir)('migration 0031 on a copy of the real data', () => {
     expect(await picture(db)).toEqual(before);
     expect(await rows(db, `select 1 from information_schema.columns where column_name = 'source_task_id' and table_name = 'habit_checkins'`)).toHaveLength(0);
     await db.exec(up); // and forward again
+  }, 60_000);
+});
+
+// Every table in the backup, not only the ones a page shows.
+describe.skipIf(!dir)('migration 0032 on a copy of the real data', () => {
+  test('every table keeps the same rows after it, after running it twice, after making every page, and after the rollback', async () => {
+    const db = await copyOfRealData('0032_page_documents.sql');
+    const saved = JSON.parse(fs.readFileSync(path.join(dir!, 'manifest.json'), 'utf8')) as { tables: { table: string; rows: number }[] };
+    const all = (await rows<{ t: string }>(db, `select table_name t from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' order by 1`)).map((r) => r.t);
+    const others = saved.tables.map((t) => t.table).filter((t) => !TABLES.includes(t) && all.includes(t));
+    await db.exec('set session_replication_role = replica');
+    for (const t of others) {
+      await db.exec(`delete from "${t}"`);
+      const data = JSON.parse(fs.readFileSync(path.join(dir!, `${t}.json`), 'utf8')) as object[];
+      if (!data.length) continue;
+      const cols = (await rows<{ c: string }>(db, `select column_name c from information_schema.columns where table_name = '${t}' and table_schema = 'public' and is_generated = 'NEVER'`)).map((r) => r.c).filter((c) => c in data[0]).map((c) => `"${c}"`);
+      await db.query(`insert into "${t}" (${cols}) overriding system value select ${cols} from jsonb_populate_recordset(null::"${t}", $1::jsonb)`, [JSON.stringify(data)]);
+    }
+    await db.exec('set session_replication_role = default');
+    const look = async () => { const out: Record<string, unknown> = {}; for (const t of all) out[t] = (await rows(db, `select count(*)::int n, md5(string_agg(r, '|' order by r)) h from (select to_jsonb(x)::text r from "${t}" x) y`))[0]; return out; };
+    const before = await look();
+    for (const t of saved.tables) if (all.includes(t.table)) expect((before[t.table] as { n: number }).n, t.table).toBe(t.rows); // the copy is complete
+    const up = sql('migrations/0032_page_documents.sql'), down = sql('rollbacks/0032_page_documents_down.sql');
+    await db.exec(up); expect(await look()).toEqual(before);
+    await db.exec(up); expect(await look()).toEqual(before);
+    await db.exec(`insert into page_documents (owner_type, owner_id, content) select 'area', id, '[]' from areas`);
+    expect(await look()).toEqual(before);
+    await expect(db.exec(down)).rejects.toThrow(/Stopped: 5 page/);
+    await db.exec(down.replace(`text := 'no'`, `text := 'yes'`)); expect(await look()).toEqual(before);
+    await db.exec(up); expect(await look()).toEqual(before);
   }, 60_000);
 });
