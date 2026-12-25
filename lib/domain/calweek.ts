@@ -17,8 +17,8 @@ export type CountsFor = { habit: string; /** the habit is ticked that day (by th
 export type EditableEvent = { id: string; summary: string; start: string; end: string; allDay: boolean; description: string | null; location: string | null; canEdit: boolean; recurring: boolean };
 export type WeekBlock = { id: string; title: string; start: string; end: string; kind: 'event' | 'task' | 'habit'; /** the colour of the area it belongs to */ color?: string; /** the Area's name */ area?: string; done?: boolean; href?: string; /** the habit this task counts for that day */ countsFor?: CountsFor; event?: EditableEvent; habit?: { id: string; date: string; emoji: string | null; missed: boolean; skipped: boolean; /** a focus habit */ focus?: boolean } };
 export type UntimedItem = { kind: 'task' | 'habit'; color?: string; id: string; title: string; date: string; done: boolean; missed?: boolean; href?: string; emoji?: string | null; skipped?: boolean; /** a focus habit */ focus?: boolean; /** the habit this task counts for that day */ countsFor?: CountsFor };
-/** A focus habit on one day it is due, for the day view's Focus section. */
-export type FocusItem = { id: string; title: string; emoji: string | null; color?: string; date: string; time: string | null; done: boolean; missed: boolean; skipped: boolean; /** tasks that count for it that day */ tasks?: string[]; streak: number; best: number; /** its last scheduled day, when that was missed */ missedOn: string | null; /** missed last time and not done yet today */ warn: boolean };
+/** A focus habit on one day it is due, for the focus line of the day view. */
+export type FocusItem = { id: string; title: string; emoji: string | null; color?: string; date: string; time: string | null; done: boolean; missed: boolean; skipped: boolean; /** tasks that count for it that day */ tasks?: string[]; streak: number; best: number; /** its last scheduled day, when that was missed */ missedOn: string | null; /** missed last time and not done yet today */ warn: boolean; /** a part count so far: more than nothing, less than the target */ value?: number };
 export type WeekBar = { id: string; title: string; from: string; to: string; kind: 'goal' | 'project'; href: string; color?: string };
 export type WeekData = { weekStart: string; blocks: WeekBlock[]; allDay: { id: string; title: string; date: string; event?: EditableEvent }[]; bars: WeekBar[]; untimed: UntimedItem[]; /** in the saved order, top first */ focus?: FocusItem[]; /** the setting: a habit's block gives way to its linked task */ hideLinked?: boolean; sync: { error: string | null; okAt: string | null; cached: number } | null };
 
@@ -138,6 +138,7 @@ export async function weekData(weekStart: string): Promise<WeekData> {
         focus.push({
           id: h.id, title: h.name, emoji: h.emoji, color: h.area_id ? areaHex.get(h.area_id) : undefined, date, time: (o ? o.start_time : h.start_time)?.slice(0, 5) ?? null,
           done, missed: v === -1, skipped, ...(hide && linked.get(dayKey(h.id, date))?.length ? { tasks: linked.get(dayKey(h.id, date))!.map((t) => t.title) } : {}), streak: current, best: longest,
+          ...((v ?? 0) > 0 && !done ? { value: v } : {}),
           missedOn, warn: date === today && neverMissTwice({ focus: true, missedOn, dueToday: true, doneToday: done, skippedToday: skipped }),
         });
       }

@@ -3,16 +3,16 @@ import Link from 'next/link';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { syncGoogleNowAction, syncTodayAction } from '@/app/actions/google';
-import { moveHabitOccurrenceAction, setHabitDayAction, setHabitDayTimeAction } from '@/app/actions/habits';
+import { checkinHabitAction, moveHabitOccurrenceAction, setHabitDayAction, setHabitDayTimeAction } from '@/app/actions/habits';
 import { nextMark, type DayMark } from '@/lib/domain/habit-state';
 import { completeTaskAction, reopenTaskAction, updateTaskAction } from '@/app/actions/tasks';
 import { undoEventEditAction, updateEventAction } from '@/app/actions/calevents';
 import { FocusStar } from '@/components/habits/FocusStar';
-import { missedWhen } from '@/lib/domain/habit-focus';
-import { HabitOrderList } from '@/components/habits/HabitOrderList';
+import { FocusLine } from '@/components/habits/FocusLine';
+import { ActionMenu, type MenuAction, type MenuTarget } from './ActionMenu';
 import { EventDialog, type DialogTarget } from './EventDialog';
 import { setHideLinkedHabitsAction } from '@/app/actions/habit-tasks';
-import type { CountsFor, WeekBlock, WeekData } from '@/lib/domain/calweek';
+import type { CountsFor, FocusItem, UntimedItem, WeekBlock, WeekData } from '@/lib/domain/calweek';
 import { applyShow, CAL_SHOW_LABEL, type CalShow } from '@/lib/domain/calendar-view';
 import { assignColumns, blockHeights, fmtTime } from '@/lib/domain/day-layout';
 import { addDays, daysBetween, istDate, istInstant, istParts } from '@/lib/time';
@@ -46,7 +46,7 @@ function HabitBadge({ c }: { c: CountsFor }) {
 function Tick({ done, missed, skipped, onClick, label, title }: { done: boolean; missed?: boolean; skipped?: boolean; onClick: (e: React.MouseEvent) => void; label: string; title: string }) {
   return (
     <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={onClick} aria-label={label} title={title} className="group/tick -m-1 shrink-0 p-1">
-      <span className={`flex size-3.5 items-center justify-center rounded-full border transition-colors ${done ? 'border-emerald-600 bg-emerald-600 text-white' : skipped ? 'border-slate-400 bg-slate-400/20 text-slate-500' : missed ? 'border-red-500/80 bg-red-500/15 text-red-600' : 'border-current/40 text-transparent group-hover/tick:border-emerald-600 group-hover/tick:text-emerald-600'}`}>
+      <span className={`flex size-3.5 items-center justify-center rounded-full border transition-colors ${done ? 'border-emerald-600 bg-emerald-600 text-white' : skipped ? 'border-slate-400 bg-slate-400/20 text-slate-500' : missed ? 'border-red-500/80 bg-red-500/15 text-red-600' : 'border-foreground/45 text-transparent group-hover/tick:border-emerald-600 group-hover/tick:text-emerald-600'}`}>
         {skipped && !done ? (
           <svg viewBox="0 0 10 10" className="size-2" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M2.5 5h5" /></svg>
         ) : missed && !done ? (
@@ -56,44 +56,6 @@ function Tick({ done, missed, skipped, onClick, label, title }: { done: boolean;
         )}
       </span>
     </button>
-  );
-}
-
-/** What a tap on a habit or task opens a menu for. */
-type MenuTarget = { kind: 'habit' | 'task'; id: string; title: string; date: string; done: boolean; missed: boolean; skipped?: boolean; href: string; x: number; y: number; /** a timed task's start (ISO), for "move to tomorrow" */ start?: string };
-type MenuAction = 'done' | 'missed' | 'skipped' | 'clear' | 'toggle-task' | 'tomorrow';
-
-/** Small action menu at the tap point: tick, mark missed, undo, open. Closes on any outside tap or Escape. */
-function ActionMenu({ m, onClose, onAct }: { m: MenuTarget; onClose: () => void; onAct: (a: MenuAction) => void }) {
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
-  }, [onClose]);
-  const W = 200, left = Math.max(8, Math.min(m.x - W / 2, (typeof window === 'undefined' ? 400 : window.innerWidth) - W - 8));
-  const top = Math.max(8, Math.min(m.y + 8, (typeof window === 'undefined' ? 600 : window.innerHeight) - 190));
-  const item = 'flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm hover:bg-muted';
-  return (
-    <>
-      <button type="button" aria-label="Close menu" className="fixed inset-0 z-40 cursor-default" onClick={onClose} onContextMenu={(e) => { e.preventDefault(); onClose(); }} />
-      <div role="menu" className="fixed z-50 rounded-xl border bg-card p-1 shadow-xl" style={{ left, top, width: W }}>
-        <div className="truncate px-3 pt-1.5 pb-1 text-xs font-semibold text-muted-foreground">{m.title}</div>
-        {m.kind === 'habit' ? (
-          <>
-            {m.done ? <button role="menuitem" className={item} onClick={() => onAct('clear')}>↺ Undo done</button> : <button role="menuitem" className={item} onClick={() => onAct('done')}>✓ Mark done</button>}
-            {m.missed ? <button role="menuitem" className={item} onClick={() => onAct('clear')}>↺ Undo missed</button> : !m.done && <button role="menuitem" className={item} onClick={() => onAct('missed')}>✕ Mark missed</button>}
-            {m.skipped ? <button role="menuitem" className={item} onClick={() => onAct('clear')}>↺ Bring this day back</button> : !m.done && <button role="menuitem" className={item} onClick={() => onAct('skipped')} title="Takes it off this day without breaking the streak">– Skip this day</button>}
-            {!m.done && <button role="menuitem" className={item} onClick={() => onAct('tomorrow')} title="Today is skipped and tomorrow gets it instead">→ Move to tomorrow</button>}
-          </>
-        ) : (
-          <>
-            <button role="menuitem" className={item} onClick={() => onAct('toggle-task')}>{m.done ? '↺ Reopen' : '✓ Mark done'}</button>
-            {m.start && <button role="menuitem" className={item} onClick={() => onAct('tomorrow')}>→ Move to tomorrow</button>}
-          </>
-        )}
-        <Link role="menuitem" href={m.href} className={item} onClick={onClose}>↗ Open {m.kind}</Link>
-      </div>
-    </>
   );
 }
 
@@ -272,6 +234,13 @@ export function CalendarWeek({ initial = null }: { initial?: WeekData | null } =
     });
   }
 
+  /** Saves a habit's day, and tells the dashboard's focus line, which shows the same habits. */
+  async function saveHabitDay(id: string, date: string, state: 'done' | 'missed' | 'skipped' | 'clear') {
+    const r = await setHabitDayAction(id, date, state, QUIET);
+    if (r.ok) window.dispatchEvent(new CustomEvent('lifeos:habit-marked', { detail: { id, date, state } }));
+    return r;
+  }
+
   async function menuAct(m: MenuTarget, a: MenuAction) {
     setMenu(null);
     if (a === 'tomorrow' && m.kind === 'habit') {
@@ -298,7 +267,7 @@ export function CalendarWeek({ initial = null }: { initial?: WeekData | null } =
       if (m.kind === 'habit') {
         const state = a === 'toggle-task' || a === 'tomorrow' ? 'clear' : a;
         markHabit(m.id, m.date, state === 'clear' ? 'none' : state);
-        const r = await setHabitDayAction(m.id, m.date, state, QUIET);
+        const r = await saveHabitDay(m.id, m.date, state);
         if (!r.ok) toast.error(r.error);
       } else {
         markTask(m.id, { done: !m.done });
@@ -321,7 +290,28 @@ export function CalendarWeek({ initial = null }: { initial?: WeekData | null } =
     const next = nextMark(mark);
     await edit(async () => {
       markHabit(habitId, date, next);
-      const r = await setHabitDayAction(habitId, date, next === 'none' ? 'clear' : next, QUIET);
+      const r = await saveHabitDay(habitId, date, next === 'none' ? 'clear' : next);
+      if (!r.ok) toast.error(r.error);
+    });
+  }
+
+  /** One tap on the focus line: done, at the full target for a habit that counts. */
+  async function markFocus(f: FocusItem, mark: DayMark): Promise<boolean> {
+    let ok = false;
+    await edit(async () => {
+      markHabit(f.id, f.date, mark);
+      const r = await saveHabitDay(f.id, f.date, mark === 'none' ? 'clear' : mark).catch(() => null);
+      ok = !!r?.ok;
+      if (!r?.ok) toast.error(r?.error ?? 'No connection. Nothing was changed.');
+    });
+    return ok;
+  }
+  /** Back to what the day had before the tick, a part count included. */
+  async function undoFocus(before: FocusItem) {
+    if (!before.value) { await markFocus(before, before.missed ? 'missed' : 'none'); return; }
+    await edit(async () => {
+      markHabit(before.id, before.date, 'none');
+      const r = await checkinHabitAction(before.id, { date: before.date, value: before.value }, QUIET);
       if (!r.ok) toast.error(r.error);
     });
   }
@@ -407,7 +397,16 @@ export function CalendarWeek({ initial = null }: { initial?: WeekData | null } =
     return () => { el.removeEventListener('touchstart', start); el.removeEventListener('touchmove', move); el.removeEventListener('touchend', end); el.removeEventListener('touchcancel', end); el.removeEventListener('wheel', wheel); };
   }, [minuteAt, setRow]);
 
-  const focusToday = mode === 'day' ? (data?.focus ?? []).filter((f) => f.date === focus) : [];
+  // a day that has not come yet cannot be ticked, so it has no line
+  const focusToday = mode === 'day' && focus <= today ? (data?.focus ?? []).filter((f) => f.date === focus) : [];
+  const onLine = new Set(focusToday.filter((f) => !f.done && !f.skipped).map((f) => f.id));
+  /** What sits in "anytime" on a day. A focus habit is there too once it has left the line, so it can be unticked: also one
+   *  whose place in the schedule is taken by a linked task. */
+  const anytime = (d: string): UntimedItem[] => {
+    const list = (data?.untimed ?? []).filter((u) => u.date === d && !(u.kind === 'habit' && u.focus && onLine.has(u.id)));
+    const drawn = new Set([...list.filter((u) => u.kind === 'habit').map((u) => u.id), ...(data?.blocks ?? []).flatMap((b) => (b.habit?.date === d ? [b.habit.id] : []))]);
+    return [...list, ...focusToday.filter((f) => f.date === d && !onLine.has(f.id) && !drawn.has(f.id)).map((f) => ({ kind: 'habit' as const, id: f.id, title: f.title, date: d, color: f.color, done: f.done, missed: f.missed, skipped: f.skipped, emoji: f.emoji, focus: true }))];
+  };
   const bars = (data?.bars ?? []).filter((b) => b.to >= days[0] && b.from <= days[days.length - 1]);
 
   return (
@@ -469,20 +468,10 @@ export function CalendarWeek({ initial = null }: { initial?: WeekData | null } =
         </div>
       )}
 
-      {focusToday.length > 0 && (
-        <section aria-label="Focus habits" className="max-h-[35%] shrink-0 overflow-y-auto rounded-xl border border-amber-300/70 bg-card p-2 dark:border-amber-500/40">
-          <h2 className="mb-1.5 flex items-baseline gap-2 px-1 text-xs font-semibold"><span><span className="text-amber-500">★</span> Focus</span><span className="font-normal text-muted-foreground">{focusToday.filter((f) => f.done).length} of {focusToday.filter((f) => !f.skipped).length} done</span></h2>
-          <HabitOrderList listKey="habits-focus-calendar" quiet onSaved={() => void load(ws, true)} className="flex flex-col gap-1" items={focusToday.map((f) => ({ id: f.id, node: (
-            <div data-warn={f.warn || undefined} className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg border px-2 py-1 text-[13px] ${f.warn ? 'border-orange-400 bg-orange-50 dark:border-orange-500/60 dark:bg-orange-500/10' : 'border-border'} ${f.skipped ? 'opacity-50' : ''}`}>
-              <Tick done={f.done} missed={f.missed} skipped={f.skipped} label={`${f.title}, focus: tap to change (done, missed, skipped, clear)`} title={f.done ? 'Done · tap: missed' : f.missed ? 'Missed · tap: skipped' : f.skipped ? 'Skipped · tap: clear' : 'Tap: done'} onClick={() => void cycleHabit(f.id, f.date, f.done ? 'done' : f.missed ? 'missed' : f.skipped ? 'skipped' : 'none')} />
-              <button type="button" onClick={(e) => setMenu({ kind: 'habit', id: f.id, title: f.title, date: f.date, done: f.done, missed: f.missed, skipped: f.skipped, href: `/habits#habit-${f.id}`, x: e.clientX, y: e.clientY })} className={`min-w-0 flex-1 truncate text-left font-medium ${f.done ? 'line-through opacity-60' : ''}`}><FocusStar />{f.emoji ? `${f.emoji} ` : ''}{f.title}{f.time && <span className="ml-1.5 text-[11px] font-normal tabular-nums text-muted-foreground">{f.time}</span>}</button>
-              {f.tasks?.length ? <span className="max-w-full truncate text-[11px] text-muted-foreground">via {f.tasks.join(', ')}</span> : null}
-              {f.warn && f.missedOn && <span className="text-[11px] font-medium text-orange-700 dark:text-orange-300">Missed {missedWhen(f.missedOn, today)}. Never miss twice.</span>}
-              <span className="shrink-0 text-xs font-semibold tabular-nums text-amber-600 dark:text-amber-400" title="Current streak and best streak">🔥{f.streak} <span className="font-normal text-muted-foreground">best {f.best}</span></span>
-            </div>
-          ) }))} />
-        </section>
-      )}
+      <FocusLine
+        key={focus} items={focusToday} onTick={(f) => markFocus(f, 'done')} onUndo={(f) => void undoFocus(f)}
+        onMenu={(f, at) => setMenu({ kind: 'habit', id: f.id, title: f.title, date: f.date, done: f.done, missed: f.missed, skipped: f.skipped, href: `/habits#habit-${f.id}`, ...at })}
+      />
 
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto rounded-xl border border-border bg-card" style={{ overscrollBehavior: 'contain' }}>
         <div className="grid text-xs" style={{ gridTemplateColumns: `52px repeat(${days.length}, minmax(${mode === 'week' ? 90 : 240}px, 1fr))`, minWidth: mode === 'week' ? 680 : 360 }}>
@@ -512,8 +501,7 @@ export function CalendarWeek({ initial = null }: { initial?: WeekData | null } =
           <div className="px-1 py-1 text-[11px] text-muted-foreground">All day / anytime</div>
           {days.map((d) => {
             const allDay = (data?.allDay ?? []).filter((a) => a.date === d);
-            // in the day view a focus habit is in the Focus section above, not here as well
-            const any = (data?.untimed ?? []).filter((u) => u.date === d && !(u.focus && mode === 'day'));
+            const any = anytime(d);
             return (
               <div key={d} className="flex flex-col gap-1 border-l border-border p-1">
                 {allDay.map((a) => (

@@ -2,8 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
-const { setDay, update, reorder } = vi.hoisted(() => ({ setDay: vi.fn(), update: vi.fn(), reorder: vi.fn() }));
-vi.mock('@/app/actions/habits', () => ({ setHabitDayAction: setDay, checkinHabitAction: vi.fn(), updateHabitAction: update, createHabitAction: vi.fn(), archiveHabitAction: vi.fn(), reorderHabitsAction: reorder, moveHabitOccurrenceAction: vi.fn(), setHabitDayTimeAction: vi.fn() }));
+const { setDay, checkin, update, reorder } = vi.hoisted(() => ({ setDay: vi.fn(), checkin: vi.fn(), update: vi.fn(), reorder: vi.fn() }));
+vi.mock('@/app/actions/habits', () => ({ setHabitDayAction: setDay, checkinHabitAction: checkin, updateHabitAction: update, createHabitAction: vi.fn(), archiveHabitAction: vi.fn(), reorderHabitsAction: reorder, moveHabitOccurrenceAction: vi.fn(), setHabitDayTimeAction: vi.fn() }));
 vi.mock('@/app/actions/order', () => ({ saveOrderAction: vi.fn() }));
 vi.mock('@/app/actions/tasks', () => ({ completeTaskAction: vi.fn(), reopenTaskAction: vi.fn(), updateTaskAction: vi.fn() }));
 vi.mock('@/app/actions/google', () => ({ syncGoogleNowAction: vi.fn(), syncTodayAction: vi.fn() }));
@@ -25,7 +25,7 @@ const today = '2026-12-25';
 const row = (o: Partial<HabitRowData> = {}): HabitRowData => ({ id: 'h1', name: 'Gym', emoji: null, kind: 'boolean', target: 1, unit: null, value: 0, done: false, streak: 0, longest: 9, schedule: 'Every day', today, week: Array.from({ length: 7 }, (_, i) => ({ date: addDays(today, i - 6), due: true, done: i < 5, missed: false })), ...o });
 const warning = () => screen.queryByText(/Never miss twice/);
 
-beforeEach(() => { for (const f of [setDay, update, reorder]) f.mockReset().mockResolvedValue({ ok: true, data: {} }); sessionStorage.clear(); localStorage.clear(); });
+beforeEach(() => { for (const f of [setDay, checkin, update, reorder]) f.mockReset().mockResolvedValue({ ok: true, data: {} }); sessionStorage.clear(); localStorage.clear(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('a habit row', () => {
@@ -91,18 +91,59 @@ describe('the calendar', () => {
     { kind: 'habit', id: 'Gym', title: 'Gym', date: day, done: false, focus: true }, { kind: 'habit', id: 'Floss', title: 'Floss', date: day, done: false }] });
   beforeEach(() => vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => ({ ok: true, data: week() }) }))));
 
-  it('day view: a Focus section above the schedule with order, streaks, state and the warning; not repeated below', async () => {
-    localStorage.setItem('lifeos:cal:mode', 'day');
-    render(<CalendarWeek initial={week()} />);
-    const section = await screen.findByRole('region', { name: 'Focus habits' });
-    expect(section.textContent).toMatch(/1 of 2 done.*Gym.*Missed yesterday\. Never miss twice\..*🔥0 best 7.*Read.*🔥2 best 7/);
-    expect(section.compareDocumentPosition(screen.getByText('Schedule')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getAllByText(/Gym/)).toHaveLength(1);
-    expect(screen.getByText('Floss')).toBeTruthy();
-    setDay.mockReturnValue(new Promise(() => undefined)); // the save is still running
-    fireEvent.click(screen.getByLabelText(/^Gym, focus/));
-    expect(section.textContent).toMatch(/2 of 2 done/);
-    expect(warning()).toBeNull();
+  const day1 = async (w = week()) => { vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => ({ ok: true, data: w }) }))); localStorage.setItem('lifeos:cal:mode', 'day'); render(<CalendarWeek initial={w} />); return screen.findByRole('region', { name: 'Focus habits' }); };
+  const names = () => [...document.querySelectorAll('[data-focus-habit]')].map((e) => e.getAttribute('data-focus-habit'));
+
+  it('day view: one slim line in the saved order, without headings, counts or the warning sentence', async () => {
+    const line = await day1({ ...week(), focus: [f('Gym', { warn: true, missedOn: addDays(day, -1), streak: 0 }), f('Read', { done: true }), f('Walk', { streak: 4 }), f('Rest', { skipped: true })] });
+    expect(names()).toEqual(['Gym', 'Walk']); // done and skipped ones are not on it
+    expect(line.textContent).toBe('Gym🔥0Walk🔥4');
+    expect(line.querySelector('h1,h2,h3')).toBeNull(); expect(warning()).toBeNull();
+    expect(within(line).getAllByRole('img', { name: 'Missed last time' })).toHaveLength(1);
+    expect(screen.queryByLabelText('Drag to reorder')).toBeNull();
+    expect(line.compareDocumentPosition(screen.getByText('Schedule')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+  it('one tap marks it done with an Undo; then it leaves the line and shows below, where it can be unticked', async () => {
+    const w = { ...week(), focus: [f('Gym'), f('Walk')] }, line = await day1(w);
+    expect(screen.getAllByText('Gym')).toHaveLength(1); // on the line, so not repeated below
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    w.focus[0].done = true; w.untimed[0].done = true; // what the server answers from now on
+    await act(async () => { fireEvent.click(within(line).getByRole('checkbox', { name: 'Gym: mark as done' })); });
+    expect(setDay).toHaveBeenCalledWith('Gym', day, 'done', { quiet: true });
+    expect(within(line).getByRole('checkbox', { name: 'Gym: done' })).toBeTruthy(); expect(within(line).getByText('Undo')).toBeTruthy();
+    await act(async () => { vi.advanceTimersByTime(3500); });
+    vi.useRealTimers();
+    expect(names()).toEqual(['Walk']);
+    expect(screen.getByLabelText(/^Gym: tap to change/)).toBeTruthy();
+  });
+  it('Undo puts back what was there: nothing, a missed mark, or a part count', async () => {
+    const line = await day1({ ...week(), focus: [f('A'), f('B', { missed: true }), f('C', { value: 2 })] });
+    for (const n of ['A', 'B', 'C']) { await act(async () => { fireEvent.click(within(line).getByRole('checkbox', { name: `${n}: mark as done`, hidden: true })); }); await act(async () => { fireEvent.click(within(line).getByText('Undo')); }); }
+    expect(setDay.mock.calls.map((c) => [c[0], c[2]])).toEqual([['A', 'done'], ['A', 'clear'], ['B', 'done'], ['B', 'missed'], ['C', 'done']]);
+    expect(checkin).toHaveBeenCalledWith('C', { date: day, value: 2 }, { quiet: true });
+    expect(names()).toEqual(['A', 'B', 'C']);
+  });
+  it('a tick that cannot be saved goes back at once', async () => {
+    setDay.mockResolvedValue({ ok: false, error: 'No.' });
+    const line = await day1({ ...week(), focus: [f('Gym')] });
+    await act(async () => { fireEvent.click(within(line).getByRole('checkbox')); });
+    expect(within(line).getByRole('checkbox', { name: 'Gym: mark as done' })).toBeTruthy(); expect(within(line).queryByText('Undo')).toBeNull();
+  });
+  it('tapping the name opens the same menu; no line when all are done, or on a day still to come', async () => {
+    const line = await day1({ ...week(), focus: [f('Gym')] });
+    fireEvent.click(within(line).getByText('Gym'));
+    expect(within(screen.getByRole('menu')).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['✓ Mark done', '✕ Mark missed', '– Skip this day', '→ Move to tomorrow', '↗ Open habit']);
+    cleanup();
+    localStorage.setItem('lifeos:cal:mode', 'day'); render(<CalendarWeek initial={{ ...week(), focus: [f('Gym', { done: true })] }} />);
+    expect(screen.queryByRole('region', { name: 'Focus habits' })).toBeNull();
+    cleanup(); sessionStorage.setItem('lifeos:cal:focus', addDays(day, 1));
+    render(<CalendarWeek initial={{ ...week(), focus: [f('Gym', { date: addDays(day, 1) })] }} />);
+    expect(screen.queryByRole('region', { name: 'Focus habits' })).toBeNull();
+  });
+  it('the empty tick circle has a colour of its own, so it can be seen without a mouse over it', async () => {
+    await day1();
+    const ring = screen.getByLabelText(/^Floss: tap to change/).querySelector('span')!;
+    expect(ring.className).toMatch(/border-foreground/); expect(ring.className).not.toMatch(/border-current/);
   });
   it('week view: no section, but a focus habit wears the star and others keep the repeat mark', () => {
     localStorage.setItem('lifeos:cal:mode', 'week');

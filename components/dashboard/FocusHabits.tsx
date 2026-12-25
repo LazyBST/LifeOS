@@ -1,20 +1,13 @@
-import { loadHabitRows } from '@/lib/domain/habit-rows';
-import { inSavedOrder } from '@/lib/domain/habits';
-import { HabitRow } from '@/components/habits/HabitRow';
-import { HabitOrderList } from '@/components/habits/HabitOrderList';
+import { habitStatuses, inSavedOrder } from '@/lib/domain/habits';
+import { istDate } from '@/lib/time';
+import { FocusToday } from './FocusToday';
 
-/** Today's focus habits, above everything else on the dashboard, in your saved order. Shows nothing when there are none. */
+/** Today's focus habits on one slim line, above everything else on the dashboard. Nothing when there are none left. */
 export async function FocusHabits() {
-  const data = await loadHabitRows().catch(() => null);
-  const focus = await inSavedOrder((data?.statuses ?? []).filter((s) => s.is_focus && s.due && !s.skipped));
-  if (!data || focus.length === 0) return null;
-  const done = focus.filter((s) => s.done).length;
-  return (
-    <section aria-label="Focus habits" className="rounded-2xl border border-amber-300/70 bg-card p-3 dark:border-amber-500/40">
-      <h2 className="mb-2 flex items-baseline gap-2 px-1 text-sm font-semibold"><span><span className="text-amber-500">★</span> Focus</span><span className="text-xs font-normal text-muted-foreground">{done} of {focus.length} done today</span></h2>
-      <HabitOrderList listKey="habits-focus-today" className="flex flex-col gap-1.5" items={focus.map((s) => ({ id: s.id, node: <HabitRow h={data.rows.get(s.id)!} /> }))} />
-    </section>
-  );
+  const today = istDate();
+  const focus = await inSavedOrder((await habitStatuses(today).catch(() => [])).filter((s) => s.is_focus && s.due));
+  if (!focus.length) return null;
+  return <FocusToday today={today} items={focus.map((s) => ({ id: s.id, title: s.name, emoji: s.emoji, streak: s.current_streak, done: s.done, skipped: s.skipped, missed: s.missed, missedOn: s.missed_on, ...(s.value > 0 && !s.done ? { value: s.value } : {}) }))} />;
 }
 
 export default FocusHabits;

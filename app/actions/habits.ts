@@ -79,11 +79,12 @@ export async function archiveHabitAction(id: string): Promise<ActionResult<Habit
 export async function checkinHabitAction(
   id: string,
   opts?: { date?: string; value?: number; note?: string },
+  save?: SaveOptions,
 ): Promise<ActionResult<{ habit: Habit; checkin: HabitCheckin; current_streak: number; longest_streak: number }>> {
   return run(async () => {
     await requireUser();
     const result = await checkinHabit(id, opts ?? {});
-    revalidatePath('/', 'layout');
+    refresh(save);
     return result;
   });
 }
