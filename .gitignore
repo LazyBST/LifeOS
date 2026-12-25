@@ -48,3 +48,7 @@ public/swe-worker-*.js
 
 # personal data exports
 /data/
+
+# the local test copy
+/tests/browser/.next*/
+/tests/browser/next-env.d.ts
