@@ -1,6 +1,7 @@
 -- Undo for 0032_page_documents.sql. Run by hand, only if you want it gone.
 -- THIS DELETES THE NOTES YOU WROTE ON AREA PAGES. No task, habit, goal or project is touched. To go back to the old area pages
 -- without losing anything, switch off "New area pages" in Settings instead; you do not need this script for that.
+-- If 0033_entity_pages.sql was run, run its undo script first.
 -- It stops if any page exists. To go ahead anyway, take a backup, then change 'no' to 'yes' on the next line.
 do $$
 declare delete_my_pages text := 'no';

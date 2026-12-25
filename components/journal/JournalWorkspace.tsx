@@ -1,13 +1,17 @@
 'use client';
 
-import { useMemo, useState, useTransition } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ClearableInput } from '@/components/ui/clearable-input';
 import { JournalEditor } from '@/components/journal/JournalEditor';
-import { summariseJournalsAction } from '@/app/actions/journal';
+import { MoodPicker } from '@/components/journal/MoodPicker';
+import { PageView } from '@/components/page/PageView';
+import { journalPageId } from '@/lib/page/doc';
+import { setMoodAction, summariseJournalsAction } from '@/app/actions/journal';
 import { moodStats, moodTrend } from '@/lib/domain/journal-math';
 import { formatDate } from '@/lib/time';
 import type { JournalEntry } from '@/lib/types/db';
@@ -42,7 +46,24 @@ function SummaryView({ md }: { md: string }) {
   );
 }
 
-export function JournalWorkspace({ entries, today }: { entries: JournalEntry[]; today: string }) {
+/** One day written on a page: headings, lists, widgets and colours, with the mood above it. */
+function DayPage({ date, entry }: { date: string; entry: JournalEntry | null }) {
+  const router = useRouter(), later = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [mood, setMood] = useState<number | null>(entry?.mood ?? null);
+  useEffect(() => { setMood(entry?.mood ?? null); }, [entry?.mood]);
+  useEffect(() => () => clearTimeout(later.current), []);
+  // the history and search below read the entries: brought up to date once the typing has settled
+  const onSaved = useCallback(() => { clearTimeout(later.current); later.current = setTimeout(() => router.refresh(), 2500); }, [router]);
+  async function pick(next: number) {
+    const was = mood;
+    setMood(next);
+    const r = await setMoodAction(date, next);
+    if (!r.ok) { setMood(was); toast.error(r.error || 'Could not save mood'); }
+  }
+  return <PageView type="journal" id={journalPageId(date)} embedded onSaved={onSaved} trail={<MoodPicker value={mood} onSelect={(m) => void pick(m)} />} />;
+}
+
+export function JournalWorkspace({ entries, today, pages = false }: { entries: JournalEntry[]; today: string; /** write on a page rather than in a text box */ pages?: boolean }) {
   const [date, setDate] = useState(today);
   const [query, setQuery] = useState('');
   const [summary, setSummary] = useState<{ md: string; n: number; model: boolean } | null>(null);
@@ -67,15 +88,15 @@ export function JournalWorkspace({ entries, today }: { entries: JournalEntry[]; 
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
-      <Card title="Write or backfill an entry" className="lg:col-span-2">
+      <Card title={pages ? formatDate(date) : 'Write or backfill an entry'} className={`lg:col-span-2 ${pages ? '!border-0 !bg-transparent !p-0 !shadow-none' : ''}`}>
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <Input type="date" value={date} max={today} onChange={(e) => e.target.value && setDate(e.target.value)} className="h-8 w-auto" aria-label="Entry date" />
           <Button size="sm" variant="outline" onClick={() => setDate(today)} disabled={date === today}>Today</Button>
           <span className="text-xs text-muted-foreground">
-            {formatDate(date)} · {current ? 'editing existing entry' : 'new entry'}
+            {pages ? '' : `${formatDate(date)} · `}{current ? 'editing existing entry' : 'new entry'}
           </span>
         </div>
-        <JournalEditor key={`${date}:${current?.updated_at ?? ''}`} date={date} initialEntry={current} />
+        {pages ? <DayPage key={date} date={date} entry={current} /> : <JournalEditor key={`${date}:${current?.updated_at ?? ''}`} date={date} initialEntry={current} />}
       </Card>
 
       <Card title="Summary of how life is going" className="lg:col-span-2">

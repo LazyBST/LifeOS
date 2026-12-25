@@ -8,7 +8,8 @@ type Stat = { label: string; value: string; sub: string; tone?: 'bad' | 'good' |
 const toneCls = { bad: 'border-red-200 bg-red-50 text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300', good: 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300', warn: 'text-amber-700 dark:text-amber-400' };
 
 /** First agreed deadline / current / projected / completed, plus the two-way ledger. */
-export function LedgerSection({ name, agreed, current, completedOn, ledger, slips, doneUnits, totalUnits, agreedSave, completedSave }: {
+export function LedgerSection({ name, agreed, current, completedOn, ledger, slips, doneUnits, totalUnits, agreedSave, completedSave, bare }: {
+  /** inside a widget: no box of its own */ bare?: boolean;
   name: string; agreed: string | null; current: string | null; completedOn: string | null;
   /** where the two editable dates are saved */
   agreedSave: FieldSave; completedSave: FieldSave;
@@ -34,7 +35,7 @@ export function LedgerSection({ name, agreed, current, completedOn, ledger, slip
           </div>
         ))}
       </div>
-      <section className="rounded-2xl border border-border bg-card p-4">
+      <section className={bare ? '' : 'rounded-2xl border border-border bg-card p-4'}>
         <h2 className="mb-0.5 text-sm font-semibold">Schedule ledger · every day gained or lost</h2>
         <p className="mb-3 text-[12px] text-muted-foreground">Each item moves {name} — late adds days, early subtracts them.</p>
         <ScheduleLedger ledger={ledger} parentName={name} />

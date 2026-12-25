@@ -3,11 +3,14 @@ import { admin } from '@/lib/supabase/admin';
 import { istDate } from '@/lib/time';
 import { statusFor } from '@/lib/types/statuses';
 import type { Task, UUID } from '@/lib/types/db';
-import type { AreaData, Part, WGoal, WHabit, WProject, WTask } from '@/lib/page/widget-data';
+import type { TaskFilters } from '@/lib/types/filters';
+import type { PageOwner } from '@/lib/page/doc';
+import type { AreaData, Part, WGoal, WHabit, WProgress, WProject, WTask } from '@/lib/page/widget-data';
 import { goalForecasts, projectProgressRows } from './analytics';
 import { areaColor, getArea } from './areas';
 import { areaProgress } from './area-progress';
 import { listGoals } from './goals';
+import { habitIdsFor } from './habits';
 import { loadHabitRows, weekCount } from './habit-rows';
 import { dayKey, linkedTasks } from './habit-tasks';
 import { getPriorities } from './priorities';
@@ -26,13 +29,17 @@ async function savedOrders(keys: string[]): Promise<Map<string, string[]>> {
   return new Map(((data ?? []) as { key: string; value: unknown }[]).map((r) => [r.key.slice(6), Array.isArray(r.value) ? r.value.filter((x): x is string => typeof x === 'string') : []]));
 }
 
-/** Everything every widget of one area shows, asked for once: a fixed handful of queries however long the lists are. */
-export async function areaWidgets(areaId: UUID): Promise<AreaData> {
+const TASKS: Record<PageOwner, (id: UUID) => TaskFilters> = { area: (id) => ({ area_id: id }), goal: (id) => ({ goal_id: id }), project: (id) => ({ project_id: id }), task: (id) => ({ parent_task_id: id }), journal: () => ({}) };
+
+export const areaWidgets = (areaId: UUID): Promise<AreaData> => pageWidgets('area', areaId);
+/** Everything every widget of one page shows, asked for once: a fixed handful of queries however long the lists are. A journal
+ *  day looks at everything, whatever its area. */
+export async function pageWidgets(type: PageOwner, id: UUID): Promise<AreaData> {
   const today = istDate();
-  const area = await getArea(areaId);
-  if (!area) throw new Error('No such area.');
+  const area = type === 'area' ? await getArea(id) : null, areaId = area?.id ?? null;
+  if (type === 'area' && !area) throw new Error('No such area.');
   // shared by several widgets, so each is started once and awaited where it is needed
-  const goalsQ = listGoals(), projectsQ = listProjects(), openQ = listTasks({ area_id: areaId, include_done: false, limit: 1000 }), progressQ = projectProgressRows(), forecastQ = goalForecasts(today), statusesQ = listStatuses();
+  const goalsQ = listGoals(), projectsQ = listProjects(), openQ = listTasks({ ...TASKS[type](id), include_done: false, limit: 1000 }), progressQ = projectProgressRows(), forecastQ = goalForecasts(today), statusesQ = listStatuses();
   for (const q of [goalsQ, projectsQ, openQ, progressQ, forecastQ, statusesQ]) q.catch(() => undefined); // each failure is reported by the part that needs it
   const pctOf = (r?: { done_min: number; total_min: number }) => (r?.total_min ? Math.round((r.done_min / r.total_min) * 100) : 0);
 
@@ -60,13 +67,15 @@ export async function areaWidgets(areaId: UUID): Promise<AreaData> {
       id: t.id, title: t.title, status: t.status, priority: t.priority, due_date: t.due_date,
       // the clock time only when it is on the due day; otherwise it is an earlier slot in the calendar, not the deadline
       due_at: t.due_at && istDate(new Date(t.due_at)) === t.due_date ? t.due_at : null, goal_id: t.goal_id, project_id: t.project_id, parent_task_id: t.parent_task_id,
-      parent_title: t.parent_task_id ? parentTitle.get(t.parent_task_id) ?? null : null, project_title: t.project_id ? project.get(t.project_id)?.title ?? null : null,
+      parent_title: type !== 'task' && t.parent_task_id ? parentTitle.get(t.parent_task_id) ?? null : null, // on its own page a project's or a parent task's name would only repeat the title
+      project_title: type !== 'project' && t.project_id ? project.get(t.project_id)?.title ?? null : null,
       sort_order: t.sort_order, subtasks: open.filter((k) => k.parent_task_id === t.id).length, doing: statusFor(statuses, t.status).category === 'in_progress',
       resting: rests(t.goal_id ? goal.get(t.goal_id)?.status : undefined) || rests(t.project_id ? project.get(t.project_id)?.status : undefined), habit: habitOf.get(t.id) ?? null,
     }));
   });
 
   const goals = part(async (): Promise<{ goals: WGoal[]; order: string[] }> => {
+    if (type !== 'area') return { goals: [], order: [] };
     const [all, forecasts] = await Promise.all([goalsQ, forecastQ.catch(() => [])]);
     const mine = all.filter((g) => g.area_id === areaId), ids = mine.map((g) => g.id);
     if (!ids.length) return { goals: [], order: [] };
@@ -86,18 +95,30 @@ export async function areaWidgets(areaId: UUID): Promise<AreaData> {
     };
   });
 
-  const projects = part(async () => toProjects((p) => p.area_id === areaId, await openQ.catch(() => [])));
+  const projects = part(async (): Promise<WProject[]> => {
+    if (type !== 'area' && type !== 'goal') return [];
+    const key = `goal-projects-${id}`;
+    const [list, order] = await Promise.all([openQ.catch(() => []).then((open) => toProjects((p) => (type === 'area' ? p.area_id : p.goal_id) === id, open)), type === 'goal' ? savedOrders([key]).then((m) => m.get(key) ?? []) : ([] as string[])]);
+    const place = (p: WProject) => { const i = order.indexOf(p.id); return i < 0 ? order.length : i; };
+    return order.length ? [...list].sort((a, b) => place(a) - place(b)) : list; // a goal's projects keep the order you dragged them into
+  });
 
   const habits = part(async (): Promise<WHabit[]> => {
-    const [{ statuses, rows }, linked] = await Promise.all([loadHabitRows(), linkedTasks(today, today).catch(() => new Map() as Awaited<ReturnType<typeof linkedTasks>>)]);
-    return statuses.filter((h) => h.area_id === areaId).map((h) => ({
+    const [{ statuses, rows }, mine, linked] = await Promise.all([loadHabitRows(), type === 'goal' || type === 'project' || type === 'task' ? habitIdsFor(type, id) : null, linkedTasks(today, today).catch(() => new Map() as Awaited<ReturnType<typeof linkedTasks>>)]);
+    return statuses.filter((h) => (mine ? mine.has(h.id) : type === 'journal' || h.area_id === areaId)).map((h) => ({
       id: h.id, name: h.name, emoji: h.emoji, kind: h.kind, target: Number(h.target_value), unit: h.unit, value: h.value,
       mark: h.done ? 'done' : h.missed ? 'missed' : h.skipped ? 'skipped' : 'none', due: h.due, focus: !!h.is_focus, streak: h.current_streak,
       week: weekCount(h, rows.get(h.id)?.week ?? [], today), missed_on: h.missed_on, linked: linked.get(dayKey(h.id, today)) ?? [],
     }));
   });
 
-  const progress = part(async () => { const [f, p] = await Promise.all([forecastQ, progressQ]); return { ...areaProgress(f, p, areaId), color: areaColor(area) }; });
+  const progress = part(async (): Promise<WProgress> => {
+    const [f, p] = await Promise.all([forecastQ, progressQ]);
+    const goalId = type === 'project' ? p.find((x) => x.project_id === id)?.goal_id : id, home = area ?? (await getArea(f.find((g) => g.goal_id === goalId)?.area_id ?? '').catch(() => null));
+    if (type === 'project') { const mine = areaProgress([], p.filter((x) => x.project_id === id), null).projects; return { pct: mine[0]?.pct ?? 0, rows: mine, color: areaColor(home) }; }
+    const { pct, rows } = areaProgress(type === 'goal' ? f.filter((g) => g.goal_id === id) : f, p, type === 'goal' ? null : areaId);
+    return { pct, rows, color: areaColor(home) };
+  });
   const top3 = getPriorities(today).then((l) => l.flatMap((p) => (p?.task_id && !p.done ? [p.task_id] : []))).catch(() => []);
 
   const [t, g, p, h, pr, top] = await Promise.all([tasks, goals, projects, habits, progress, top3]);

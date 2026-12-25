@@ -62,7 +62,7 @@ describe.skipIf(!dir)('migration 0031 on a copy of the real data', () => {
 // Every table in the backup, not only the ones a page shows.
 describe.skipIf(!dir)('migration 0032 on a copy of the real data', () => {
   test('every table keeps the same rows after it, after running it twice, after making every page, and after the rollback', async () => {
-    const db = await copyOfRealData('0032_page_documents.sql');
+    const db = await copyOfRealData('0032_page_documents.sql'); // the pages themselves are covered by the next test
     const saved = JSON.parse(fs.readFileSync(path.join(dir!, 'manifest.json'), 'utf8')) as { tables: { table: string; rows: number }[] };
     const all = (await rows<{ t: string }>(db, `select table_name t from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' order by 1`)).map((r) => r.t);
     const others = saved.tables.map((t) => t.table).filter((t) => !TABLES.includes(t) && all.includes(t));
@@ -76,8 +76,10 @@ describe.skipIf(!dir)('migration 0032 on a copy of the real data', () => {
     }
     await db.exec('set session_replication_role = default');
     const look = async () => { const out: Record<string, unknown> = {}; for (const t of all) out[t] = (await rows(db, `select count(*)::int n, md5(string_agg(r, '|' order by r)) h from (select to_jsonb(x)::text r from "${t}" x) y`))[0]; return out; };
+    const copied = await look();
+    for (const t of saved.tables) if (all.includes(t.table)) expect((copied[t.table] as { n: number }).n, t.table).toBe(t.rows); // the copy is complete
+    await db.exec(`delete from ui_state where key = 'area-pages'`); // the undo script switches the pages off on purpose
     const before = await look();
-    for (const t of saved.tables) if (all.includes(t.table)) expect((before[t.table] as { n: number }).n, t.table).toBe(t.rows); // the copy is complete
     const up = sql('migrations/0032_page_documents.sql'), down = sql('rollbacks/0032_page_documents_down.sql');
     await db.exec(up); expect(await look()).toEqual(before);
     await db.exec(up); expect(await look()).toEqual(before);
@@ -85,6 +87,26 @@ describe.skipIf(!dir)('migration 0032 on a copy of the real data', () => {
     expect(await look()).toEqual(before);
     await expect(db.exec(down)).rejects.toThrow(/Stopped: 5 page/);
     await db.exec(down.replace(`text := 'no'`, `text := 'yes'`)); expect(await look()).toEqual(before);
+    await db.exec(up); expect(await look()).toEqual(before);
+  }, 60_000);
+});
+
+describe.skipIf(!dir || !fs.existsSync(path.join(dir ?? '', 'page_documents.json')))('migration 0033 on a copy of the real data', () => {
+  test('your area pages, notes and journal are the same after it, after running it twice, and after the rollback', async () => {
+    const db = await copyOfRealData('0033_entity_pages.sql');
+    await db.exec('set session_replication_role = replica');
+    for (const t of ['journal_entries', 'page_documents', 'page_document_versions']) {
+      const data = JSON.parse(fs.readFileSync(path.join(dir!, `${t}.json`), 'utf8')) as object[];
+      const cols = Object.keys(data[0]).map((c) => `"${c}"`);
+      await db.query(`insert into "${t}" (${cols}) overriding system value select ${cols} from jsonb_populate_recordset(null::"${t}", $1::jsonb)`, [JSON.stringify(data)]);
+    }
+    await db.exec('set session_replication_role = default');
+    const look = async () => Object.fromEntries(await Promise.all([...TABLES, 'journal_entries', 'page_documents', 'page_document_versions'].map(async (t) => [t, (await rows(db, `select count(*)::int n, md5(string_agg(r, '|' order by r)) h from (select (to_jsonb(x) - 'text_md' - 'original_md')::text r from "${t}" x) y`))[0]])));
+    const before = await look(), up = sql('migrations/0033_entity_pages.sql');
+    expect((before.page_documents as { n: number }).n).toBeGreaterThan(0);
+    await db.exec(up); expect(await look()).toEqual(before);
+    await db.exec(up); expect(await look()).toEqual(before);
+    await db.exec(sql('rollbacks/0033_entity_pages_down.sql')); expect(await look()).toEqual(before);
     await db.exec(up); expect(await look()).toEqual(before);
   }, 60_000);
 });

@@ -64,6 +64,7 @@ export const pageSchema = BlockNoteSchema.create({
     ...textBlocks, [WHY]: why, [PLACEHOLDER]: unknown,
     lifeNext: widgetSpec('lifeNext'), lifeGoals: widgetSpec('lifeGoals'), lifeProjects: widgetSpec('lifeProjects'), lifeTasks: widgetSpec('lifeTasks'),
     lifeHabits: widgetSpec('lifeHabits'), lifeOverdue: widgetSpec('lifeOverdue'), lifeProgress: widgetSpec('lifeProgress'), lifeBoard: widgetSpec('lifeBoard'),
+    lifeDates: widgetSpec('lifeDates'), lifeBooks: widgetSpec('lifeBooks'), lifeHabitDay: widgetSpec('lifeHabitDay'), lifeAlarm: widgetSpec('lifeAlarm'),
   },
 });
 export type PageEditorInstance = typeof pageSchema.BlockNoteEditor;

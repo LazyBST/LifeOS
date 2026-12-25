@@ -7,25 +7,39 @@ export const MAX_PAGE_BYTES = 1_000_000;
 const MAX_BLOCKS = 5000, MAX_DEPTH = 30;
 
 export type PageBlock = { id?: string; type: string; props?: Record<string, unknown>; content?: unknown; children?: PageBlock[] };
-export type PageOwner = 'area' | 'goal' | 'project' | 'task';
-export const PAGE_OWNERS: PageOwner[] = ['area', 'goal', 'project', 'task'];
+export type PageOwner = 'area' | 'goal' | 'project' | 'task' | 'journal';
+export const PAGE_OWNERS: PageOwner[] = ['area', 'goal', 'project', 'task', 'journal'];
+/** What a widget looks at, stored as its "areaId": an area's bare id, "goal:<id>" and so on, or "all" on a journal day. */
+export const scopeOf = (type: PageOwner, id: string): string => (type === 'area' ? id : type === 'journal' ? 'all' : `${type}:${id}`);
+export const scopeKind = (scope: string): PageOwner => (scope === 'all' ? 'journal' : scope.includes(':') ? (scope.split(':')[0] as PageOwner) : 'area');
+export const scopeId = (scope: string): string => scope.split(':').at(-1)!;
+/** A journal day's page is found by its date, as the day may have no entry yet. */
+export const journalPageId = (date: string): string => `00000000-0000-4000-8000-0000${date.replaceAll('-', '')}`;
+export const journalPageDate = (id: string): string | null => /^00000000-0000-4000-8000-0000(\d{4})(\d{2})(\d{2})$/.exec(id)?.slice(1).join('-') ?? null;
 
 export const WHY = 'lifeWhy';
 /** Stands in for a block this version of the app does not know; the original sits, untouched, in its `data`. */
 export const PLACEHOLDER = 'lifeUnknown';
 
-export type WidgetType = 'lifeNext' | 'lifeGoals' | 'lifeProjects' | 'lifeTasks' | 'lifeHabits' | 'lifeOverdue' | 'lifeProgress' | 'lifeBoard';
-export type WidgetDef = { title: string; hint: string; filters?: Record<string, string>; filter: string; limit: number; collapsed: boolean; /** has a "how many to show" setting */ counted: boolean; /** can be shown as a list or a board */ views?: true; aliases: string[] };
+export type WidgetType = 'lifeNext' | 'lifeGoals' | 'lifeProjects' | 'lifeTasks' | 'lifeHabits' | 'lifeOverdue' | 'lifeProgress' | 'lifeBoard' | 'lifeDates' | 'lifeBooks' | 'lifeHabitDay' | 'lifeAlarm';
+export type WidgetDef = { title: string; hint: string; filters?: Record<string, string>; filter: string; limit: number; collapsed: boolean; /** has a "how many to show" setting */ counted: boolean; /** can be shown as a list or a board */ views?: true; /** where it can be used; everywhere when absent */ on?: PageOwner[]; /** one of the page's own cards, drawn by the server */ card?: true; aliases: string[] };
 export const WIDGETS: Record<WidgetType, WidgetDef> = {
   lifeNext: { title: 'Next step', hint: 'The one task to do next', filter: '', limit: 1, collapsed: false, counted: false, aliases: ['next', 'do', 'focus'] },
-  lifeGoals: { title: 'Goals', hint: 'Goals with their progress and projects', filters: { open: 'Active and paused', active: 'Active', paused: 'Paused', all: 'All' }, filter: 'open', limit: 10, collapsed: false, counted: true, aliases: ['goal'] },
-  lifeProjects: { title: 'Projects', hint: 'Projects in this area', filters: { active: 'Active', paused: 'Paused', all: 'All' }, filter: 'active', limit: 10, collapsed: false, counted: true, views: true, aliases: ['project'] },
+  lifeGoals: { title: 'Goals', hint: 'Goals with their progress and projects', filters: { open: 'Active and paused', active: 'Active', paused: 'Paused', all: 'All' }, filter: 'open', limit: 10, collapsed: false, counted: true, aliases: ['goal'], on: ['area'] },
+  lifeProjects: { title: 'Projects', hint: 'Projects in this area', filters: { active: 'Active', paused: 'Paused', all: 'All' }, filter: 'active', limit: 10, collapsed: false, counted: true, views: true, aliases: ['project'], on: ['area', 'goal'] },
   lifeTasks: { title: 'Tasks', hint: 'Open tasks to tick, add and open', filters: { all: 'All', today: 'Today', upcoming: 'Upcoming', overdue: 'Overdue', nodate: 'No date' }, filter: 'all', limit: 10, collapsed: false, counted: true, views: true, aliases: ['task', 'todo', 'to-do', 'list'] },
   lifeHabits: { title: 'Habits', hint: 'Today’s ticks, streaks and this week', filters: { today: 'Due today', focus: 'Focus habits', all: 'All' }, filter: 'today', limit: 10, collapsed: false, counted: true, aliases: ['habit', 'streak'] },
   lifeOverdue: { title: 'Overdue and missed', hint: 'A folded count of what slipped', filter: '', limit: 10, collapsed: true, counted: true, aliases: ['overdue', 'missed', 'late'] },
-  lifeProgress: { title: 'Progress', hint: 'Overall progress and the goals chart', filter: '', limit: 10, collapsed: false, counted: false, aliases: ['progress', 'chart'] },
+  lifeProgress: { title: 'Progress', hint: 'Overall progress and the goals chart', filter: '', limit: 10, collapsed: false, counted: false, aliases: ['progress', 'chart'], on: ['area', 'goal', 'project'] },
   lifeBoard: { title: 'Task board', hint: 'The full board and list, with search and filters', filter: '', limit: 10, collapsed: false, counted: false, aliases: ['board', 'kanban', 'filters'] },
+  lifeDates: { title: 'Deadlines', hint: 'Agreed, current and projected dates, and every slip', filter: '', limit: 10, collapsed: true, counted: false, card: true, aliases: ['deadline', 'dates', 'ledger', 'schedule'], on: ['goal', 'project', 'task'] },
+  lifeBooks: { title: 'Books', hint: 'Books linked to this', filter: '', limit: 10, collapsed: true, counted: false, card: true, aliases: ['book', 'reading'], on: ['goal', 'project', 'task'] },
+  lifeHabitDay: { title: 'Counts for a habit', hint: 'The habit this task ticks', filter: '', limit: 10, collapsed: false, counted: false, card: true, aliases: ['habit', 'counts', 'link'], on: ['task'] },
+  lifeAlarm: { title: 'Reminder and calendar', hint: 'This task’s reminder and calendar event', filter: '', limit: 10, collapsed: true, counted: false, card: true, aliases: ['reminder', 'calendar', 'event'], on: ['task'] },
 };
+export const offeredOn = (type: WidgetType, owner: PageOwner): boolean => WIDGETS[type].on?.includes(owner) ?? true;
+/** A task's tasks are its subtasks. */
+export const titleOf = (type: WidgetType, scope: string): string => (type === 'lifeTasks' && scopeKind(scope) === 'task' ? 'Subtasks' : WIDGETS[type].title);
 export const isWidget = (type: string): type is WidgetType => Object.hasOwn(WIDGETS, type);
 export const LIMITS = [5, 10, 20, 50];
 
@@ -40,10 +54,19 @@ export function widgetBlock(type: WidgetType, areaId: string, over: Partial<Widg
 }
 const textBlock = (type: string, text = ''): PageBlock => ({ id: crypto.randomUUID(), type, content: text ? [{ type: 'text', text, styles: {} }] : [], children: [] });
 
-/** The page an area starts with. Progress and the board are left to the slash menu. */
-export const DEFAULT_WIDGETS: WidgetType[] = ['lifeNext', 'lifeGoals', 'lifeProjects', 'lifeTasks', 'lifeHabits', 'lifeOverdue'];
-export function defaultPage(areaId: string): PageBlock[] {
-  return [textBlock(WHY), ...DEFAULT_WIDGETS.map((t) => widgetBlock(t, areaId)), textBlock('paragraph')];
+type Start = [WidgetType, Partial<WidgetSettings>?];
+/** The widgets each kind of page starts with. Everything else is in the slash menu. */
+const START: Record<PageOwner, { why: boolean; widgets: Start[] }> = {
+  area: { why: true, widgets: [['lifeNext'], ['lifeGoals'], ['lifeProjects'], ['lifeTasks'], ['lifeHabits'], ['lifeOverdue']] },
+  goal: { why: true, widgets: [['lifeProjects', { filter: 'all' }], ['lifeTasks'], ['lifeHabits'], ['lifeProgress', { collapsed: true }], ['lifeDates'], ['lifeBooks']] },
+  project: { why: true, widgets: [['lifeTasks', { view: 'board' }], ['lifeHabits'], ['lifeDates'], ['lifeBooks']] },
+  task: { why: false, widgets: [['lifeTasks'], ['lifeHabitDay'], ['lifeHabits'], ['lifeDates'], ['lifeBooks'], ['lifeAlarm']] },
+  journal: { why: false, widgets: [] },
+};
+/** `text`: the notes the item already has. They come first, right under "Why". */
+export function defaultPage(id: string, type: PageOwner = 'area', text: PageBlock[] = []): PageBlock[] {
+  const { why, widgets } = START[type], scope = scopeOf(type, id);
+  return [...(why ? [textBlock(WHY)] : []), ...text, ...(type === 'task' && !text.length ? [textBlock('paragraph')] : []), ...widgets.map(([t, over]) => widgetBlock(t, scope, over)), textBlock('paragraph')];
 }
 
 // ---- reading a page -------------------------------------------------------------
@@ -140,12 +163,13 @@ export function checkPage(input: unknown): PageBlock[] {
 
 // ---- reset ------------------------------------------------------------------------
 
-/** The default layout again, with every word kept: "Why" stays on top, all other text follows the widgets. */
-export function resetPage(blocks: PageBlock[], areaId: string): PageBlock[] {
+/** The default layout again, with every word kept. On an area the text follows the widgets; elsewhere it leads, as on a new page. */
+export function resetPage(blocks: PageBlock[], id: string, type: PageOwner = 'area'): PageBlock[] {
   // widgets go, but text nested inside or under one stays
   const textOnly = (list: PageBlock[]): PageBlock[] => list.flatMap((b) => (isWidget(b.type) ? textOnly(b.children ?? []) : [{ ...b, children: textOnly(b.children ?? []) }]));
   const text = textOnly(blocks).filter((b) => !isBlankLine(b) && !(b.type === WHY && !inlineText(b.content).trim() && !b.children?.length));
-  const why = text.find((b) => b.type === WHY);
-  const fresh = defaultPage(areaId);
-  return [why ?? fresh[0], ...fresh.slice(1, -1), ...text.filter((b) => b !== why), fresh.at(-1)!];
+  if (type !== 'area' && !START[type].why) return defaultPage(id, type, text);
+  const why = text.find((b) => b.type === WHY), rest = text.filter((b) => b !== why);
+  const fresh = defaultPage(id, type, type === 'area' ? [] : rest);
+  return [why ?? fresh[0], ...fresh.slice(1, -1), ...(type === 'area' ? rest : []), fresh.at(-1)!];
 }

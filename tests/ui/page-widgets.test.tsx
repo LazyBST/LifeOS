@@ -15,7 +15,9 @@ vi.mock('next/dynamic', () => ({ default: () => () => null }));
 import { LiveProvider } from '@/components/page/live';
 import { WidgetBoundary } from '@/components/page/WidgetFrame';
 import { Widget } from '@/components/page/widgets';
-import { WIDGETS, type WidgetSettings, type WidgetType } from '@/lib/page/doc';
+import { KNOWN_BLOCKS } from '@/components/page/schema';
+import { CardsContext } from '@/components/page/widgets/cards';
+import { WIDGETS, defaultPage, offeredOn, type PageOwner, type WidgetSettings, type WidgetType } from '@/lib/page/doc';
 import type { AreaData, WTask } from '@/lib/page/widget-data';
 
 const AREA = 'a1', TODAY = '2026-12-25';
@@ -38,6 +40,29 @@ beforeEach(() => {
   act$.toast.success.mockReset(); act$.toast.error.mockReset();
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+it('the editor knows every widget, and every page starts only with widgets that belong on it', () => {
+  for (const t of Object.keys(WIDGETS)) expect(KNOWN_BLOCKS.has(t), t).toBe(true);
+  for (const owner of ['area', 'goal', 'project', 'task', 'journal'] as PageOwner[]) for (const b of defaultPage('x', owner)) { expect(KNOWN_BLOCKS.has(b.type)).toBe(true); if (b.type in WIDGETS) expect(offeredOn(b.type as WidgetType, owner), `${b.type} on ${owner}`).toBe(true); }
+});
+
+describe('on a goal, project, task or journal day', () => {
+  const at = (type: WidgetType, areaId: string) => <W type={type} over={{ areaId }} />;
+  it.each([['goal:g1', '/api/pages/goal/g1/widgets', { goal_id: 'g1' }], ['project:p1', '/api/pages/project/p1/widgets', { project_id: 'p1' }], ['task:t1', '/api/pages/task/t1/widgets', { parent_task_id: 't1' }], ['all', expect.stringMatching(/^\/api\/pages\/journal\/.*\/widgets$/), {}]])('%s: tasks come from there, and a new one is added there', async (scope, url, belongs) => {
+    show(at('lifeTasks', scope));
+    const box = await screen.findByRole('textbox', { name: scope.startsWith('task') ? 'Add a subtask' : 'Add a task' });
+    expect(vi.mocked(fetch)).toHaveBeenCalledWith(url, expect.anything());
+    expect(screen.getByRole('region', { name: scope.startsWith('task') ? 'Subtasks' : 'Tasks' })).toBeTruthy();
+    fireEvent.change(box, { target: { value: 'New' } }); fireEvent.keyDown(box, { key: 'Enter' });
+    await waitFor(() => expect(act$.create).toHaveBeenCalledWith({ title: 'New', ...belongs, due_date: null }, { quiet: true }));
+  });
+  it('the page’s own cards sit in their widgets, without asking for data; elsewhere they say so', () => {
+    const { rerender } = render(<LiveProvider><CardsContext.Provider value={{ lifeBooks: <p>Atomic Habits</p>, lifeHabits: <p>Linked: Gym</p> }}><W type="lifeBooks" over={{ areaId: 'goal:g1', collapsed: false }} />{at('lifeHabits', 'goal:g1')}</CardsContext.Provider></LiveProvider>);
+    expect(screen.getByText('Atomic Habits')).toBeTruthy(); expect(screen.getByText('Linked: Gym')).toBeTruthy(); expect(calls).toBe(0);
+    rerender(<LiveProvider><W type="lifeBooks" over={{ areaId: 'goal:g1', collapsed: false }} /></LiveProvider>);
+    expect(screen.getByText(/belongs to another page/)).toBeTruthy();
+  });
+});
 
 it('all widgets of a page share one request', async () => {
   show(<><W type="lifeTasks" /><W type="lifeHabits" /><W type="lifeGoals" /><W type="lifeProjects" /><W type="lifeNext" /><W type="lifeOverdue" /></>);

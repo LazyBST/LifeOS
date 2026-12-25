@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { requireUser } from '@/lib/auth';
 import { admin } from '@/lib/supabase/admin';
 import { updateConfig } from '@/lib/domain/config';
-import { setAreaPages } from '@/lib/domain/page-docs';
+import { setAreaPages, setEntityPages } from '@/lib/domain/page-docs';
 import { notify } from '@/lib/notify';
 import { type ActionResult, run } from './_result';
 import type { Account, AppConfig, Category, PushSubscriptionRow } from '@/lib/types/db';
@@ -38,6 +38,16 @@ export async function setAreaPagesAction(on: boolean): Promise<ActionResult<null
   return run(async () => {
     await requireUser();
     await setAreaPages(on === true);
+    revalidatePath('/', 'layout');
+    return null;
+  });
+}
+
+/** The same for goals, projects, tasks and the journal. */
+export async function setEntityPagesAction(on: boolean): Promise<ActionResult<null>> {
+  return run(async () => {
+    await requireUser();
+    await setEntityPages(on === true);
     revalidatePath('/', 'layout');
     return null;
   });

@@ -10,8 +10,8 @@ import {
 import { BlockNoteView } from '@blocknote/shadcn';
 import '@blocknote/shadcn/style.css';
 import './page.css';
-import { ArrowDown, ArrowUp, CheckSquare, CircleDot, Columns3, Flag, FolderKanban, History, Lightbulb, Repeat, TrendingUp } from 'lucide-react';
-import { WHY, WIDGETS, hideUnknown, restoreUnknown, widgetBlock, type PageBlock, type WidgetType } from '@/lib/page/doc';
+import { ArrowDown, ArrowUp, Bell, BookOpen, CalendarClock, CheckSquare, Link2, CircleDot, Columns3, Flag, FolderKanban, History, Lightbulb, Repeat, TrendingUp } from 'lucide-react';
+import { WHY, WIDGETS, hideUnknown, offeredOn, restoreUnknown, scopeKind, titleOf, widgetBlock, type PageBlock, type WidgetType } from '@/lib/page/doc';
 import { widgetGuard } from './guard';
 import { KNOWN_BLOCKS, KNOWN_INLINE, duplicate, pageSchema, type PageEditorInstance } from './schema';
 
@@ -26,12 +26,12 @@ function forEditor(blocks: PageBlock[]): PageBlock[] {
   return readable(list) ? list : list.map((b) => (readable([b]) ? b : hideUnknown([b], new Set())[0]));
 }
 
-const ICONS: Record<WidgetType, typeof Flag> = { lifeNext: CircleDot, lifeGoals: Flag, lifeProjects: FolderKanban, lifeTasks: CheckSquare, lifeHabits: Repeat, lifeOverdue: History, lifeProgress: TrendingUp, lifeBoard: Columns3 };
-function lifeItems(editor: PageEditorInstance, areaId: string): DefaultReactSuggestionItem[] {
+const ICONS: Record<WidgetType, typeof Flag> = { lifeNext: CircleDot, lifeGoals: Flag, lifeProjects: FolderKanban, lifeTasks: CheckSquare, lifeHabits: Repeat, lifeOverdue: History, lifeProgress: TrendingUp, lifeBoard: Columns3, lifeDates: CalendarClock, lifeBooks: BookOpen, lifeHabitDay: Link2, lifeAlarm: Bell };
+function lifeItems(editor: PageEditorInstance, scope: string): DefaultReactSuggestionItem[] {
   const put = (b: PageBlock) => { const { type, props } = b; insertOrUpdateBlockForSlashMenu(editor, { type, props } as never); };
   return [
     { title: 'Why', subtext: 'Why this matters, in your own words', aliases: ['why', 'reason', 'callout'], group: 'LifeOS', icon: <Lightbulb className="size-4" />, onItemClick: () => put({ type: WHY }) },
-    ...(Object.keys(WIDGETS) as WidgetType[]).map((type) => { const d = WIDGETS[type], Icon = ICONS[type]; return { title: d.title, subtext: d.hint, aliases: ['lifeos', ...d.aliases], group: 'LifeOS', icon: <Icon className="size-4" />, onItemClick: () => put(widgetBlock(type, areaId)) }; }),
+    ...(Object.keys(WIDGETS) as WidgetType[]).filter((t) => offeredOn(t, scopeKind(scope))).map((type) => { const d = WIDGETS[type], Icon = ICONS[type]; return { title: titleOf(type, scope), subtext: d.hint, aliases: ['lifeos', ...d.aliases], group: 'LifeOS', icon: <Icon className="size-4" />, onItemClick: () => put(widgetBlock(type, scope)) }; }),
   ];
 }
 
@@ -81,7 +81,7 @@ function useDark(): boolean {
   return dark;
 }
 
-export default function PageEditor({ areaId, initial, onChange, onReady, handle }: { areaId: string; initial: PageBlock[]; onChange: () => void; onReady: () => void; handle: RefObject<EditorHandle | null> }) {
+export default function PageEditor({ scope, initial, embedded, onChange, onReady, handle }: { scope: string; /** part of a larger screen: no empty space under the text */ embedded?: boolean; initial: PageBlock[]; onChange: () => void; onReady: () => void; handle: RefObject<EditorHandle | null> }) {
   const dark = useDark(), quiet = useRef(false);
   const start = useMemo(() => forEditor(initial), []); // eslint-disable-line react-hooks/exhaustive-deps -- only the first content; later versions come through handle.show
   const editor = useCreateBlockNote({
@@ -99,9 +99,9 @@ export default function PageEditor({ areaId, initial, onChange, onReady, handle 
   }, [editor, handle, onReady]);
 
   return (
-    <div className="life-page">
+    <div className="life-page" data-embedded={embedded || undefined}>
       <BlockNoteView editor={editor} theme={dark ? 'dark' : 'light'} formattingToolbar={false} slashMenu={false} sideMenu={false} filePanel={false} comments={false} emojiPicker={false}>
-        <SuggestionMenuController triggerCharacter="/" shouldOpen={(s) => !s.selection.$from.parent.type.isInGroup('tableContent')} getItems={async (q) => filterSuggestionItems([...lifeItems(editor, areaId), ...getDefaultReactSlashMenuItems(editor)], q)} />
+        <SuggestionMenuController triggerCharacter="/" shouldOpen={(s) => !s.selection.$from.parent.type.isInGroup('tableContent')} getItems={async (q) => filterSuggestionItems([...lifeItems(editor, scope), ...getDefaultReactSlashMenuItems(editor)], q)} />
         <SideMenuController sideMenu={PageSideMenu} />
         <FormattingToolbarController formattingToolbar={PageToolbar} />
       </BlockNoteView>

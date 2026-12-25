@@ -12,6 +12,8 @@ import { LedgerSection } from '@/components/ledger/LedgerSection';
 import { readNotes } from '@/lib/domain/notes';
 import { Trail } from '@/components/entity/Trail';
 import { areaColor } from '@/lib/domain/areas-colors';
+import { entityPagesOn } from '@/lib/domain/page-docs';
+import { PageView } from '@/components/page/PageView';
 import { PropertiesHeader } from '@/components/entity/PropertiesHeader';
 import { ProgressBar } from '@/components/entity/ProgressBar';
 import { getOrder } from '@/lib/domain/order';
@@ -34,7 +36,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const projectOrder = await getOrder(`goal-projects-${(await params).id}`);
   const statusOptions = statusesFor(await listStatuses(), 'goal').map((s) => ({ value: s.key, label: s.label }));
   const { id } = await params;
-  const [goal, areas] = await Promise.all([getGoal(id), listAreas()]);
+  const [goal, areas, on] = await Promise.all([getGoal(id), listAreas(), entityPagesOn()]);
   if (!goal) notFound();
 
   const [ledger, slips] = await Promise.all([ledgerForGoal(id), slipCount('goal', id)]);
@@ -48,72 +50,88 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const area = areas.find((a) => a.id === goal.area_id) ?? null;
   const unsorted = goalTasks.filter((t) => !t.project_id);
 
+  const trail = <Trail items={[...(area ? [{ kind: 'area' as const, label: area.name, href: `/area/${areaSlug(area.name)}`, color: areaColor(area) }] : [])]} />;
+  const header = (
+    <PropertiesHeader
+    trail={on ? undefined : trail} flow={on}
+    icon={
+      <InlineText
+        value={goal.emoji ?? ''}
+        placeholder="🎯"
+        save={{ entity: 'goal', id: goal.id, field: 'emoji', mode: 'nullable' }}
+        className="w-10 text-center text-2xl"
+      />
+    }
+    title={
+      <InlineText
+        value={goal.title}
+        placeholder="Untitled goal"
+        save={{ entity: 'goal', id: goal.id, field: 'title' }}
+        textClassName="text-xl font-semibold"
+      />
+    }
+    meta={
+      <>
+        <InlineSelect
+          value={goal.status}
+          options={statusOptions}
+          save={{ entity: 'goal', id: goal.id, field: 'status' }}
+        />
+        <InlineSelect
+          value={goal.priority}
+          options={PRIORITIES.map((p) => ({ value: p, label: p }))}
+          save={{ entity: 'goal', id: goal.id, field: 'priority' }}
+        />
+        <InlineSelect
+          value={goal.area_id}
+          clearable
+          options={areas.map((a) => ({ value: a.id, label: a.name }))}
+          save={{ entity: 'goal', id: goal.id, field: 'area_id', mode: 'nullable' }}
+        />
+        <span className="field">
+          Start
+          <InlineDate value={goal.start_date} save={{ entity: 'goal', id: goal.id, field: 'start_date', mode: 'nullable' }} />
+        </span>
+        <span className="field">
+          Target
+          <InlineDate value={goal.target_date} save={{ entity: 'goal', id: goal.id, field: 'target_date', mode: 'nullable' }} />
+        </span>
+      </>
+    }
+  >
+    <ProgressBar
+      pct={forecast?.progressPct ?? 0}
+      label="Progress"
+      sublabel={
+        forecast
+          ? `${forecast.remainingHours}h left${
+              forecast.projectedDate ? ` · projected ${formatDate(forecast.projectedDate)}` : ''
+            }${forecast.rough ? ' (rough)' : ''}`
+          : undefined
+      }
+    />
+    {forecast?.onTrack === false && (
+      <p className="text-xs text-destructive">Projected finish is after the target date.</p>
+    )}
+  </PropertiesHeader>
+  );
+  const deadlines = (bare?: boolean) => <LedgerSection bare={bare} name={goal.title} agreed={goal.original_target_date ?? goal.target_date} current={goal.target_date} completedOn={goal.completed_on ?? null} ledger={ledger} slips={slips} agreedSave={{ entity: 'goal', id: goal.id, field: 'original_target_date', mode: 'nullable' }} completedSave={{ entity: 'goal', id: goal.id, field: 'completed_on', mode: 'nullable' }} />;
+  if (on) return (
+    <PageView
+      key={goal.id} type="goal" id={goal.id} trail={trail} header={header}
+      cards={{
+        lifeDates: deadlines(true),
+        lifeHabits: <LinkedHabits entityType="goal" entityId={goal.id} areaId={goal.area_id} bare />,
+        lifeBooks: <LinkedBooks entityType="goal" entityId={goal.id} bare />,
+      }}
+    />
+  );
+
   return (
     <div className="space-y-6 p-4 md:p-6">
-      <PropertiesHeader
-        trail={<Trail items={[...(area ? [{ kind: 'area' as const, label: area.name, href: `/area/${areaSlug(area.name)}`, color: areaColor(area) }] : [])]} />}
-        icon={
-          <InlineText
-            value={goal.emoji ?? ''}
-            placeholder="🎯"
-            save={{ entity: 'goal', id: goal.id, field: 'emoji', mode: 'nullable' }}
-            className="w-10 text-center text-2xl"
-          />
-        }
-        title={
-          <InlineText
-            value={goal.title}
-            placeholder="Untitled goal"
-            save={{ entity: 'goal', id: goal.id, field: 'title' }}
-            textClassName="text-xl font-semibold"
-          />
-        }
-        meta={
-          <>
-            <InlineSelect
-              value={goal.status}
-              options={statusOptions}
-              save={{ entity: 'goal', id: goal.id, field: 'status' }}
-            />
-            <InlineSelect
-              value={goal.priority}
-              options={PRIORITIES.map((p) => ({ value: p, label: p }))}
-              save={{ entity: 'goal', id: goal.id, field: 'priority' }}
-            />
-            <InlineSelect
-              value={goal.area_id}
-              clearable
-              options={areas.map((a) => ({ value: a.id, label: a.name }))}
-              save={{ entity: 'goal', id: goal.id, field: 'area_id', mode: 'nullable' }}
-            />
-            <span className="field">
-              Start
-              <InlineDate value={goal.start_date} save={{ entity: 'goal', id: goal.id, field: 'start_date', mode: 'nullable' }} />
-            </span>
-            <span className="field">
-              Target
-              <InlineDate value={goal.target_date} save={{ entity: 'goal', id: goal.id, field: 'target_date', mode: 'nullable' }} />
-            </span>
-          </>
-        }
-      >
-        <ProgressBar
-          pct={forecast?.progressPct ?? 0}
-          label="Progress"
-          sublabel={
-            forecast
-              ? `${forecast.remainingHours}h left${
-                  forecast.projectedDate ? ` · projected ${formatDate(forecast.projectedDate)}` : ''
-                }${forecast.rough ? ' (rough)' : ''}`
-              : undefined
-          }
-        />
-        {forecast?.onTrack === false && (
-          <p className="text-xs text-destructive">Projected finish is after the target date.</p>
-        )}
-      </PropertiesHeader>
+      {header}
 
-      <LedgerSection name={goal.title} agreed={goal.original_target_date ?? goal.target_date} current={goal.target_date} completedOn={goal.completed_on ?? null} ledger={ledger} slips={slips} agreedSave={{ entity: 'goal', id: goal.id, field: 'original_target_date', mode: 'nullable' }} completedSave={{ entity: 'goal', id: goal.id, field: 'completed_on', mode: 'nullable' }} />
+      {deadlines()}
 
       <LinkedHabits entityType="goal" entityId={goal.id} areaId={goal.area_id} title="Habits for this goal" />
 

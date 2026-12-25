@@ -33,7 +33,9 @@ export function restOver(db: PGlite) {
       };
       where.push(`(${split(text).map(term).join(' or ')})`);
     });
-    add('select', () => undefined);
+    // a plain list of columns is asked for by name, so a column that is not there is an error, as it is in the real API
+    let cols = '*';
+    add('select', (c?: string) => { if (c && /^[\w\s,]+$/.test(c)) cols = c.split(',').map((x) => `"${x.trim()}"`).join(', '); });
     add('order', (c: string, o?: { ascending?: boolean }) => { sorts.push(`"${c}" ${o?.ascending === false ? 'desc' : 'asc'}`); });
     add('limit', (n: number) => { lim = Math.min(1000, n); });
     add('range', (a: number, b: number) => { off = a; lim = Math.min(1000, b - a + 1); });
@@ -44,7 +46,7 @@ export function restOver(db: PGlite) {
     const run = async () => {
       const w = where.length ? ` where ${where.join(' and ')}` : '', t = `"${table}"`;
       let sql: string;
-      if (kind === 'select') sql = `select to_jsonb(x) as r from (select * from ${t}${w}${sorts.length ? ` order by ${sorts.join(', ')}` : ''} limit ${lim} offset ${off}) x`;
+      if (kind === 'select') sql = `select to_jsonb(x) as r from (select ${cols} from ${t}${w}${sorts.length ? ` order by ${sorts.join(', ')}` : ''} limit ${lim} offset ${off}) x`;
       else if (kind === 'delete') sql = `delete from ${t}${w} returning to_jsonb(${t}) as r`;
       else {
         const cols = Object.keys(body[0]).filter((c) => body[0][c] !== undefined), list = cols.map((c) => `"${c}"`).join(', ');

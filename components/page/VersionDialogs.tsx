@@ -35,8 +35,8 @@ export function ClashDialog({ mine, theirs, onMine, onTheirs }: { mine: () => Pa
   );
 }
 
-type Version = { id: number; reason: 'edit' | 'reset' | 'restore' | 'conflict'; saved_at: string };
-const REASON: Record<Version['reason'], string> = { edit: 'While editing', reset: 'Before a reset', restore: 'Before a restore', conflict: 'Not chosen when two versions differed' };
+type Version = { id: number; reason: 'edit' | 'reset' | 'restore' | 'conflict' | 'outside'; saved_at: string };
+const REASON: Record<Version['reason'], string> = { edit: 'While editing', reset: 'Before a reset', restore: 'Before a restore', conflict: 'Not chosen when two versions differed', outside: 'Before notes from elsewhere came in' };
 export function HistoryDialog({ path, onClose, onRestore }: { path: string; onClose: () => void; onRestore: (b: PageBlock[]) => void }) {
   const [list, setList] = useState<Version[] | null>(null), [error, setError] = useState<string | null>(null), [look, setLook] = useState<{ v: Version; blocks: PageBlock[] } | null>(null);
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : 'Could not load.');

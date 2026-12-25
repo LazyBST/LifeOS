@@ -6,9 +6,14 @@ import { toast } from 'sonner';
 import { completeTaskAction, createTaskAction, moveTaskAction, updateTaskAction } from '@/app/actions/tasks';
 import { updateProjectAction } from '@/app/actions/projects';
 import { setHabitDayAction } from '@/app/actions/habits';
+import { journalPageId, scopeId, scopeKind } from '@/lib/page/doc';
 import type { AreaData, WHabit, WProject, WTask } from '@/lib/page/widget-data';
 
 const QUIET = { quiet: true };
+/** Where a scope's data comes from. A journal day looks at everything, so any day's address will do. */
+const address = (scope: string) => (scopeKind(scope) === 'journal' ? `journal/${journalPageId('2026-01-01')}` : `${scopeKind(scope)}/${scopeId(scope)}`);
+/** What a task added there belongs to. */
+const belongsTo = (scope: string) => { const id = scopeId(scope); return { area: { area_id: id }, goal: { goal_id: id }, project: { project_id: id }, task: { parent_task_id: id }, journal: {} }[scopeKind(scope)]; };
 /** Sent when a widget changed something, for the parts of the app that load their own data (the board, the calendar). */
 export const WIDGETS_CHANGED = 'lifeos:widgets-changed';
 export type Snapshot = { data: AreaData | null; error: string | null; /** ticked here since the page was opened: they stay in view, struck through, and can be unticked */ ticked: ReadonlyMap<string, WTask>; /** added here: always shown, however long the list */ added: ReadonlySet<string>; /** projects given another status here: always shown, whatever the filter */ moved: ReadonlySet<string> };
@@ -32,7 +37,7 @@ export class LiveStore {
     this.asked.set(area, mine);
     let result: Partial<Snapshot>;
     try {
-      const r = await fetch(`/api/pages/area/${area}/widgets`, { cache: 'no-store' });
+      const r = await fetch(`/api/pages/${address(area)}/widgets`, { cache: 'no-store' });
       const j = (await r.json().catch(() => null)) as { ok: true; data: AreaData } | { ok: false; error: string } | null;
       result = j?.ok ? { data: j.data, error: null } : { error: j?.error ?? 'Could not load.' };
     } catch { result = { error: 'No connection.' }; }
@@ -83,7 +88,7 @@ export class LiveStore {
     if (ok && !undoing) toast.success(`${p.title}: ${label}`, { duration: 8000, action: { label: 'Undo', onClick: () => void this.moveProject(area, { ...p, status }, p.status, '', true) } });
   };
   add = (area: string, title: string, due_date: string | null) => this.change(async () => {
-    const r = await createTaskAction({ title, area_id: area, due_date }, QUIET);
+    const r = await createTaskAction({ title, ...belongsTo(area), due_date }, QUIET);
     if (r.ok) this.set(area, { added: new Set(this.get(area).added).add(r.data.id) });
     return r;
   }, () => undefined);

@@ -5,15 +5,15 @@ import type { Task } from '@/lib/types/db';
 import { TaskHabitDayControl } from './TaskHabitDayControl';
 
 /** Which habit this task counts for, and on which day, with a control to link or unlink it. */
-export async function TaskHabitDay({ task }: { task: Task }) {
+export async function TaskHabitDay({ task, bare }: { task: Task; /** inside a widget, which has its own title */ bare?: boolean }) {
   const day = taskDay(task);
   const link = await habitDayOf(task.id).catch(() => null);
   const habits = link ? [] : await listHabits().catch(() => []);
   // a dated task can only count for a habit that is there that day; without a date the day is chosen in the control
   const there = day ? await Promise.all(habits.map(async (h) => (await habitOnDay(h, day).catch(() => 'no')) === 'yes')) : habits.map(() => true);
   return (
-    <section className="space-y-2 rounded-2xl border border-border bg-card p-4">
-      <h2 className="text-sm font-semibold">Counts for a habit</h2>
+    <section className={`space-y-2 ${bare ? '' : 'rounded-2xl border border-border bg-card p-4'}`}>
+      {!bare && <h2 className="text-sm font-semibold">Counts for a habit</h2>}
       <TaskHabitDayControl
         taskId={task.id} day={day} today={istDate()}
         linked={link && { habit: `${link.habit.emoji ? `${link.habit.emoji} ` : ''}${link.habit.name}`, date: link.date, ticked: (link.checkin?.value ?? 0) >= Number(link.habit.target_value) }}

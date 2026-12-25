@@ -41,6 +41,7 @@ const MIGRATION_FILES = [
   '0030_habit_focus_order.sql',
   '0031_habit_instance_tasks.sql',
   '0032_page_documents.sql',
+  '0033_entity_pages.sql',
 ];
 
 // Supabase provides these for free; PGlite does not, so we stub the minimum

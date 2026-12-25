@@ -28,9 +28,8 @@ describe('opening', () => {
     expect((await openPage('area', area)).content).toEqual([p('mine')]);
     expect(await rows(db, 'select 1 from page_documents')).toHaveLength(1);
   });
-  it('refuses an area that does not exist, and other owners for now', async () => {
+  it('refuses an area that does not exist', async () => {
     await expect(openPage('area', crypto.randomUUID())).rejects.toThrow('No such area');
-    await expect(openPage('goal', area)).rejects.toThrow('Only areas');
   });
 });
 
@@ -104,7 +103,7 @@ describe('the switch and the migration', () => {
     expect(r).toEqual([{ t: 'page_document_versions', on: true, pol: 'owner_all' }, { t: 'page_documents', on: true, pol: 'owner_all' }]);
   });
   it('the undo script stops while there are notes, and works once told to go ahead', async () => {
-    const d = await freshDb();
+    const d = await freshDb({ before: '0033_entity_pages.sql' });
     await d.exec(UP); // a second run is harmless
     await d.exec(`insert into page_documents (owner_type, owner_id, content) select 'area', id, '[]' from areas limit 1`);
     await expect(d.exec(DOWN)).rejects.toThrow(/Stopped: 1 page/);

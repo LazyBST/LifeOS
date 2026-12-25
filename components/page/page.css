@@ -1,6 +1,7 @@
 /* The page editor in the app's own fonts and colours. Loaded only with the editor. */
 .life-page .bn-root, .life-page .bn-container { background: transparent; --bn-colors-editor-background: transparent; }
 .life-page .bn-editor { background: transparent; font-family: inherit; color: var(--foreground); padding-inline: 54px; padding-block: 0 35vh; }
+.life-page[data-embedded] .bn-editor { padding-bottom: 1.5rem; min-height: 14rem; }
 .life-page .bn-editor, .life-page .bn-default-styles { font-size: 1rem; line-height: 1.65; font-family: inherit; }
 .life-page .bn-block-outer { line-height: 1.65; }
 /* the space above each heading also keeps the drag handle level with its text */

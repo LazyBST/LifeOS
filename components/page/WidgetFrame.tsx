@@ -3,7 +3,7 @@ import { Component, useState, type ReactNode } from 'react';
 import { COLORS_DARK_MODE_DEFAULT, COLORS_DEFAULT } from '@blocknote/core';
 import { ChevronRight, MoreHorizontal } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { COLOURS, LIMITS, WIDGETS, type WidgetSettings, type WidgetType } from '@/lib/page/doc';
+import { COLOURS, LIMITS, WIDGETS, scopeKind, titleOf, type WidgetSettings, type WidgetType } from '@/lib/page/doc';
 
 export type WidgetActions = { up: () => void; down: () => void; duplicate: () => void; remove: () => void };
 
@@ -45,20 +45,22 @@ function Swatch({ colour }: { colour: string }) {
 export function WidgetFrame({ type, settings, onSettings, actions, count, extra, children }: {
   type: WidgetType; settings: WidgetSettings; onSettings: (patch: Partial<WidgetSettings>) => void; actions: WidgetActions; count?: ReactNode; /** shown at the right of the title line */ extra?: ReactNode; children: ReactNode;
 }) {
-  const def = WIDGETS[type], open = !settings.collapsed;
+  const known = WIDGETS[type], open = !settings.collapsed, title = titleOf(type, settings.areaId);
+  // linked habits are all shown: there is nothing to filter or count
+  const def = type === 'lifeHabits' && !['area', 'journal'].includes(scopeKind(settings.areaId)) ? { ...known, filters: undefined, counted: false } : known;
   const [near, setNear] = useState(false);
   return (
-    <section aria-label={def.title} data-panel className="group/widget w-full min-w-0 rounded-xl px-3 py-2 transition-colors sm:px-4 sm:py-3">
+    <section aria-label={title} data-panel className="group/widget w-full min-w-0 rounded-xl px-3 py-2 transition-colors sm:px-4 sm:py-3">
       <div className="flex min-h-8 items-center gap-1">
         <button type="button" onClick={() => onSettings({ collapsed: open })} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-sm font-medium">
           <ChevronRight className={`size-3.5 shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-90' : ''}`} />
-          <span className="truncate">{def.title}</span>
+          <span className="truncate">{title}</span>
           {def.filters && settings.filter !== def.filter && <span className="shrink-0 text-xs font-normal text-muted-foreground">· {def.filters[settings.filter]}</span>}
           {count != null && <span className="shrink-0 text-xs font-normal tabular-nums text-muted-foreground">{count}</span>}
         </button>
         {open && extra}
         <DropdownMenu onOpenChange={setNear}>
-          <DropdownMenuTrigger aria-label={`${def.title} options`} className={`flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-opacity hover:bg-muted focus-visible:opacity-100 [@media(hover:none)]:opacity-100 [@media(pointer:coarse)]:size-10 ${near ? 'opacity-100' : 'opacity-0 group-hover/widget:opacity-100'}`}>
+          <DropdownMenuTrigger aria-label={`${title} options`} className={`flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-opacity hover:bg-muted focus-visible:opacity-100 [@media(hover:none)]:opacity-100 [@media(pointer:coarse)]:size-10 ${near ? 'opacity-100' : 'opacity-0 group-hover/widget:opacity-100'}`}>
             <MoreHorizontal className="size-4" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-48 [@media(pointer:coarse)]:[&_[role^=menuitem]]:py-2">

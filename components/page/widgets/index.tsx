@@ -1,26 +1,31 @@
 'use client';
 // What each widget shows. They hold no data of their own: everything comes from the shared live store, and every change goes
 // through the app's normal actions.
-import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { ChevronRight, Columns3, List, Plus } from 'lucide-react';
 import { AddGoal } from '@/components/entity/AddGoal';
+import { AddProject } from '@/components/entity/AddProject';
 import { ProgressBar } from '@/components/entity/ProgressBar';
 import { FocusStar } from '@/components/habits/FocusStar';
 import { StatusLabel } from '@/components/status/StatusLabel';
 import { Reorderable, applyOrder } from '@/components/widgets/Reorderable';
 import { missedWhen } from '@/lib/domain/habit-focus';
 import { addDays, dueLabel } from '@/lib/time';
-import { WIDGETS, type WidgetSettings, type WidgetType } from '@/lib/page/doc';
+import { WIDGETS, scopeId, scopeKind, type WidgetSettings, type WidgetType } from '@/lib/page/doc';
 import { filterByStatus, habitsFor, nextSteps, slipped, tasksFor, when, type AreaData, type Part, type Step, type WGoal, type WHabit, type WTask } from '@/lib/page/widget-data';
+import type { TaskFilters } from '@/lib/types/filters';
 import { useLive, type Snapshot } from '../live';
 import { Empty, Loading, More, Problem, WidgetBoundary, WidgetFrame, useShown, type WidgetActions } from '../WidgetFrame';
 import { ProjectsBoard, TasksBoard } from './Boards';
+import { CardsContext } from './cards';
 import { TaskLine, Tick } from './TaskLine';
 
 const ProgressChart = dynamic(() => import('@/components/entity/ProgressChart'), { ssr: false, loading: Loading });
 const TaskViews = dynamic(() => import('@/components/tasks/TaskViews'), { ssr: false, loading: Loading });
+
+const Card = ({ type }: { type: WidgetType }) => <>{useContext(CardsContext)[type] ?? <Empty>This belongs to another page, so there is nothing to show here.</Empty>}</>;
 
 type BodyProps = { settings: WidgetSettings };
 /** Waits for one part of the data, and says so in its own place when that part failed. */
@@ -42,12 +47,12 @@ function Tasks({ settings }: BodyProps) {
         const day = settings.filter === 'today' ? today : settings.filter === 'upcoming' ? addDays(today, 1) : null;
         return (
           <>
-            {!list.length && settings.view !== 'board' && <Empty>{settings.filter === 'all' ? 'No open tasks.' : `Nothing under “${WIDGETS.lifeTasks.filters![settings.filter]}”.`}</Empty>}
+            {!list.length && settings.view !== 'board' && <Empty>{settings.filter === 'all' ? (scopeKind(settings.areaId) === 'task' ? 'No open subtasks.' : 'No open tasks.') : `Nothing under “${WIDGETS.lifeTasks.filters![settings.filter]}”.`}</Empty>}
             {settings.view === 'board' ? <TasksBoard tasks={list} ticked={snap.ticked} limit={settings.limit} area={settings.areaId} live={live} today={today} /> : <>
             {list.filter((t, i) => i < shown || snap.added.has(t.id)).map((t) => { const done = snap.ticked.has(t.id); return <TaskLine key={t.id} task={t} done={done} today={today} onTick={() => void (done ? live.untick(settings.areaId, t) : live.tick(settings.areaId, t))} />; })}
             <More total={list.length} shown={shown + list.slice(shown).filter((t) => snap.added.has(t.id)).length} onMore={more} />
             </>}
-            {settings.filter !== 'overdue' && <AddTask hint={settings.filter === 'today' ? 'Add a task for today' : settings.filter === 'upcoming' ? 'Add a task for tomorrow' : 'Add a task'} onAdd={(title) => live.add(settings.areaId, title, day)} />}
+            {settings.filter !== 'overdue' && <AddTask hint={settings.filter === 'today' ? 'Add a task for today' : settings.filter === 'upcoming' ? 'Add a task for tomorrow' : scopeKind(settings.areaId) === 'task' ? 'Add a subtask' : 'Add a task'} onAdd={(title) => live.add(settings.areaId, title, day)} />}
           </>
         );
       }}
@@ -155,13 +160,17 @@ function Projects({ settings }: BodyProps) {
   return (
     <With snap={snap} pick={(d) => d.projects} retry={live.reload}>
       {(all) => {
-        if (settings.view === 'board') return <ProjectsBoard projects={all} moved={snap.moved} filter={settings.filter} limit={settings.limit} area={settings.areaId} live={live} />;
+        const goal = scopeKind(settings.areaId) === 'goal' ? scopeId(settings.areaId) : null, add = goal && <div className="pt-1.5"><AddProject goalId={goal} /></div>;
+        if (settings.view === 'board') return <><ProjectsBoard projects={all} moved={snap.moved} filter={settings.filter} limit={settings.limit} area={settings.areaId} live={live} />{add}</>;
         const list = filterByStatus(all, settings.filter);
         return (
           <>
-            {!list.length && <Empty>{all.length ? `No projects under “${WIDGETS.lifeProjects.filters![settings.filter]}”.` : 'No projects in this area yet. Add one from a goal.'}</Empty>}
-            {list.slice(0, shown).map((p) => <Row key={p.id} href={`/projects/${p.id}`} title={`${p.emoji ? `${p.emoji} ` : ''}${p.title}`} right={<>{p.status !== 'active' && <StatusLabel status={p.status} compact />}{p.open > 0 && <span className="text-xs tabular-nums text-muted-foreground">{p.open} open</span>}<Bar pct={p.pct} /></>} />)}
+            {!list.length && <Empty>{all.length ? `No projects under “${WIDGETS.lifeProjects.filters![settings.filter]}”.` : goal ? 'No projects yet.' : 'No projects in this area yet. Add one from a goal.'}</Empty>}
+            {goal
+              ? <Reorderable orderKey={`goal-projects-${goal}`} order={all.map((p) => p.id)} className={GRIP_IN_MARGIN} items={list.slice(0, shown).map((p) => ({ id: p.id, node: <Row href={`/projects/${p.id}`} title={`${p.emoji ? `${p.emoji} ` : ''}${p.title}`} right={<>{p.status !== 'active' && <StatusLabel status={p.status} compact />}{p.open > 0 && <span className="text-xs tabular-nums text-muted-foreground">{p.open} open</span>}<Bar pct={p.pct} /></>} /> }))} />
+              : list.slice(0, shown).map((p) => <Row key={p.id} href={`/projects/${p.id}`} title={`${p.emoji ? `${p.emoji} ` : ''}${p.title}`} right={<>{p.status !== 'active' && <StatusLabel status={p.status} compact />}{p.open > 0 && <span className="text-xs tabular-nums text-muted-foreground">{p.open} open</span>}<Bar pct={p.pct} /></>} />)}
             <More total={list.length} shown={shown} onMore={more} />
+            {add}
           </>
         );
       }}
@@ -237,7 +246,9 @@ function Progress({ settings }: BodyProps) {
 }
 
 function Board({ settings }: BodyProps) {
-  const base = useMemo(() => ({ area_id: settings.areaId }), [settings.areaId]);
+  // the same saved view, and the same place for a new task, as the board on the older pages
+  const kind = scopeKind(settings.areaId), id = scopeId(settings.areaId);
+  const base = useMemo<TaskFilters>(() => ({ area: { area_id: id }, goal: { goal_id: id }, project: { project_id: id }, task: { parent_task_id: id }, journal: {} })[kind], [kind, id]);
   // only drawn once it is near the screen: the board loads its own list
   const [near, setNear] = useState(false), ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -246,10 +257,14 @@ function Board({ settings }: BodyProps) {
     io.observe(ref.current);
     return () => io.disconnect();
   }, []);
-  return <div ref={ref} className="min-h-24 [--sticky-bg:var(--tint,var(--card))]">{near ? <TaskViews base={base} scope={`area:${settings.areaId}`} /> : <Loading />}</div>;
+  return <div ref={ref} className="min-h-24 [--sticky-bg:var(--tint,var(--card))]">{near ? <TaskViews base={base} scope={kind === 'task' ? `subtasks:${id}` : kind === 'journal' ? 'journal' : `${kind}:${id}`} {...(kind === 'task' ? { createDefaults: { parent_task_id: id }, hidePresets: true, defaultPreset: 'all' as const } : {})} /> : <Loading />}</div>;
 }
 
-const BODY: Record<WidgetType, ComponentType<BodyProps>> = { lifeNext: Next, lifeGoals: Goals, lifeProjects: Projects, lifeTasks: Tasks, lifeHabits: Habits, lifeOverdue: Overdue, lifeProgress: Progress, lifeBoard: Board };
+const BODY: Record<WidgetType, ComponentType<BodyProps>> = { lifeNext: Next, lifeGoals: Goals, lifeProjects: Projects, lifeTasks: Tasks, lifeHabits: Habits, lifeOverdue: Overdue, lifeProgress: Progress, lifeBoard: Board,
+  lifeDates: () => <Card type="lifeDates" />, lifeBooks: () => <Card type="lifeBooks" />, lifeHabitDay: () => <Card type="lifeHabitDay" />, lifeAlarm: () => <Card type="lifeAlarm" />,
+};
+/** On a goal, project or task the habits are the linked ones, with the box to link and unlink them. */
+const linkedHabits = (type: WidgetType, scope: string) => type === 'lifeHabits' && ['goal', 'project', 'task'].includes(scopeKind(scope));
 
 /** The small number beside the title. */
 function countFor(type: WidgetType, s: WidgetSettings, { data, ticked }: Snapshot): string | null {
@@ -269,11 +284,12 @@ function ViewSwitch({ board, onChange }: { board: boolean; onChange: (board: boo
 }
 
 export function Widget({ type, settings, onSettings, actions }: { type: WidgetType; settings: WidgetSettings; onSettings: (patch: Partial<WidgetSettings>) => void; actions: WidgetActions }) {
-  const { data, error, ticked, added, moved } = useLive(settings.areaId), snap = { data, error, ticked, added, moved };
+  const card = WIDGETS[type].card || linkedHabits(type, settings.areaId);
+  const { data, error, ticked, added, moved } = useLive(card ? '' : settings.areaId), snap = { data, error, ticked, added, moved };
   const Body = BODY[type];
   return (
     <WidgetFrame type={type} settings={settings} onSettings={onSettings} actions={actions} count={countFor(type, settings, snap)} extra={WIDGETS[type].views && <ViewSwitch board={settings.view === 'board'} onChange={(board) => onSettings({ view: board ? 'board' : 'list' })} />}>
-      <WidgetBoundary name={WIDGETS[type].title}><Body settings={settings} /></WidgetBoundary>
+      <WidgetBoundary name={WIDGETS[type].title}>{card ? <Card type={type} /> : <Body settings={settings} />}</WidgetBoundary>
     </WidgetFrame>
   );
 }
