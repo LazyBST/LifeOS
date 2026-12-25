@@ -24,7 +24,7 @@ export async function getSyncMode(force = false): Promise<SyncMode> {
 }
 
 /**
- * Change the switch (only the Settings screen calls this: there is deliberately no connector or chat tool for it).
+ * Change the switch (only the Settings screen calls this: there is deliberately no connector tool for it).
  * Turning sync back on forgets the saved sync position, so what changed in Google while it was off is read again.
  */
 export async function setSyncMode(next: { mode: 'on' } | { mode: 'off' } | { mode: 'from_today'; hide_future: boolean; /** keep an earlier stop day when only the hide choice changes */ from?: string }, now = new Date()): Promise<SyncMode> {

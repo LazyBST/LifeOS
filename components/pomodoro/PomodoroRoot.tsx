@@ -130,7 +130,6 @@ export function PomodoroRoot() {
   const [hidden, setHidden] = useState(false);
   const [setup, setSetup] = useState(false);
   const [cfg, setCfg] = useState<PomoConfig>(DEFAULT_CFG);
-  const [chatOpen, setChatOpen] = useState(false);
   const [prefs, setPrefsState] = useState<Prefs>(DEFAULT_PREFS);
   const [party, setParty] = useState<{ kind: CelebrationKind; key: number; text: string | null } | null>(null);
   const clearParty = useCallback(() => setParty(null), []);
@@ -209,14 +208,6 @@ export function PomodoroRoot() {
     window.addEventListener('lifeos:pomodoro', h);
     return () => window.removeEventListener('lifeos:pomodoro', h);
   }, [sync]);
-
-  // on desktop the chat docks on the right: the timer steps left of it while it is open
-  useEffect(() => {
-    setChatOpen(!!(window as unknown as { __lifeosChatOpen?: boolean }).__lifeosChatOpen);
-    const h = (e: Event) => setChatOpen(!!(e as CustomEvent<{ open: boolean }>).detail?.open);
-    window.addEventListener('lifeos:chat:state', h);
-    return () => window.removeEventListener('lifeos:chat:state', h);
-  }, []);
 
   // what the calendar says you should be doing: refreshed while the timer is on screen
   const active = !!timer && timer.status !== 'done';
@@ -407,8 +398,8 @@ export function PomodoroRoot() {
       {(() => { const st = runStart(timer); return `Started ${st.exact ? '' : 'about '}${tm(st.at)} · `; })()}{endAt !== null ? `ends about ${tm(endAt)}${paused ? ' (moves while paused)' : ''}` : 'no end, it runs until you stop it'}
     </div>
   ) : null;
-  // desktop: stacked above the chat icon (same size); with the chat open, left of the chat window
-  const fab = `fixed right-4 bottom-20 z-40 ${chatOpen ? 'md:right-[396px] md:bottom-4' : 'md:right-4 md:bottom-20'}`;
+  // above the phone's bottom bar; in the corner on desktop
+  const fab = 'fixed right-4 bottom-20 z-40 md:bottom-4';
 
   const chip = 'rounded-full bg-white/15 px-2.5 py-1 text-xs font-medium text-white hover:bg-white/25';
   const extras = timer && !done && (
@@ -459,7 +450,7 @@ export function PomodoroRoot() {
 
       {/* running: the card */}
       {!hidden && timer && mem && view === 'card' && (
-        <div className={`fixed right-3 bottom-20 left-3 z-[45] overflow-hidden rounded-3xl text-white shadow-2xl sm:left-auto sm:w-80 ${chatOpen ? 'md:right-[396px] md:bottom-4' : 'md:right-4 md:bottom-20'}`} style={surface(mem.c, prefs.cover)}>
+        <div className={`fixed right-3 bottom-20 left-3 z-[45] overflow-hidden rounded-3xl text-white shadow-2xl sm:left-auto sm:w-80 md:right-4 md:bottom-4`} style={surface(mem.c, prefs.cover)}>
           <div className="h-1" style={{ background: mem.c.accent }} />
           <div className="flex items-center gap-1 px-4 pt-3 text-[11px] font-semibold uppercase tracking-widest text-white/85">
             <span className="flex-1">{done ? 'Finished' : `${paused ? 'Paused · ' : ''}${sessionText}`}</span>

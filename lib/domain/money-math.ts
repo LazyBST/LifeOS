@@ -1,5 +1,5 @@
 // Pure money maths (spec section 5). No Supabase, no server-only import, so
-// the wallet card and chat echoes can share the exact rule the SQL views use.
+// the wallet card and tool replies can share the exact rule the SQL views use.
 //
 // owed = paid - my_share (expenses); settlements subtract their signed amount.
 

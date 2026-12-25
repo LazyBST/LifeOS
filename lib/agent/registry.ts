@@ -1,4 +1,4 @@
-// The tool registry (spec section 7) and the AI-SDK-v7 adapter around it.
+// The tool registry (spec section 7), run by the Claude connector (lib/mcp/server.ts).
 //
 // `registry` is a flat map of every tool this part owns. Parts 2 and 3 plug
 // in their own tool arrays (reminder_*, habit_*, journal_*, expense_add,
@@ -7,8 +7,6 @@
 // `entityTools`/`coreTools`/`notesTools`/`undoTools` below — see the
 // PART 2/3 PLUG-IN POINT comment.
 import 'server-only';
-import { tool, type ToolSet } from 'ai';
-import type { z } from 'zod';
 import type { ToolContext, ToolDef, ToolOutcome, ToolRegistry } from './types';
 import { ToolError } from './types';
 import { recordAction } from './audit';
@@ -81,8 +79,8 @@ const READONLY_TOOLS = new Set([
 
 const MAX_FREE_MUTATIONS = 3;
 
-/** Per-request state threaded through every tool call in one chat turn —
- * cards and pending questions accumulate here so `lib/agent/chat.ts` can
+/** Per-request state threaded through the tool calls of one
+ * request: cards and pending questions accumulate here so the caller can
  * build the final `{reply, cards, pending}` after the model's tool loop. */
 export type RunAccumulator = {
   cards: ToolResultCard[];
@@ -97,13 +95,6 @@ export type RunAccumulator = {
 
 export function newAccumulator(confirmed: boolean): RunAccumulator {
   return { cards: [], actions: [], mutationCount: 0, confirmed, pending: null, pendingMessage: null, failures: new Map() };
-}
-
-function toModelResult(outcome: ToolOutcome): Record<string, unknown> {
-  const result: Record<string, unknown> = { message: outcome.message };
-  if (outcome.pending) result.pending = outcome.pending.options.map((o, i) => ({ n: i + 1, ...o }));
-  if (outcome.data !== undefined) result.data = outcome.data;
-  return result;
 }
 
 const outcomeSays = (o: ToolOutcome, notes: string[]): boolean => notes.every((n) => o.message.includes(n));
@@ -124,9 +115,7 @@ function withEffects(after: unknown, effects: HabitEffect[]): unknown {
  * into `ctx.recent` so later calls in the same turn resolve "this"/"it", and
  * folds cards/pending into `acc`.
  *
- * This is the single code path for running a tool — both `toAiTools` (the
- * model's tool loop) and `app/api/chat/route.ts` (the "2" pending-answer
- * shortcut, which bypasses the model entirely) call it.
+ * This is the single code path for running a tool.
  */
 export async function runTool(name: string, rawInput: unknown, ctx: ToolContext, acc: RunAccumulator): Promise<ToolOutcome> {
   const def = registry[name];
@@ -174,25 +163,4 @@ export async function runTool(name: string, rawInput: unknown, ctx: ToolContext,
     acc.actions.push({ tool: def.name, input, outcome });
     return outcome;
   }
-}
-
-/**
- * Converts every ToolDef into an AI SDK v7 tool whose `execute` runs it
- * through {@link runTool} and hands the model back a compact JSON result.
- */
-export function toAiTools(ctx: ToolContext, acc: RunAccumulator): ToolSet {
-  const out: ToolSet = {};
-  for (const def of Object.values(registry)) {
-    // `def.schema` varies per tool (ToolDef is generic over it), so the
-    // input type isn't statically known here — this registry is a dynamic
-    // dispatch table by nature, hence the `any`s. `runTool` and each
-    // handler still validate against the tool's own zod schema at runtime.
-    out[def.name] = tool({
-      description: def.description,
-      inputSchema: def.schema as z.ZodTypeAny,
-      execute: async (rawInput: unknown) => toModelResult(await runTool(def.name, rawInput, ctx, acc)),
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- dynamic registry, see comment above
-    } as any) as ToolSet[string];
-  }
-  return out;
 }

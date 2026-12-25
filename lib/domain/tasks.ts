@@ -37,7 +37,7 @@ export type Breadcrumb = {
   goal?: { id: UUID; title: string; emoji: string | null } | null;
   project?: { id: UUID; title: string; emoji: string | null } | null;
   parents: { id: UUID; title: string }[];
-  /** 'Website > Launch MVP' style path used in chat echoes */
+  /** 'Website > Launch MVP' style path used in tool replies */
   path: string;
 };
 

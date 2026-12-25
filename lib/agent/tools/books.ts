@@ -1,4 +1,4 @@
-// Chat tools for books: add, update, log reading, list, link to a goal/project/task/habit.
+// Tools for books: add, update, log reading, list, link to a goal/project/task/habit.
 import 'server-only';
 import { z } from 'zod';
 import type { ToolDef, ToolOutcome } from '../types';

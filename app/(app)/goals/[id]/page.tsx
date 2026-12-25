@@ -12,7 +12,6 @@ import { LedgerSection } from '@/components/ledger/LedgerSection';
 import { readNotes } from '@/lib/domain/notes';
 import { Trail } from '@/components/entity/Trail';
 import { areaColor } from '@/lib/domain/areas-colors';
-import { SetPageContext } from '@/components/chat/page-context';
 import { PropertiesHeader } from '@/components/entity/PropertiesHeader';
 import { ProgressBar } from '@/components/entity/ProgressBar';
 import { getOrder } from '@/lib/domain/order';
@@ -51,9 +50,6 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
 
   return (
     <div className="space-y-6 p-4 md:p-6">
-      <SetPageContext
-        ctx={{ route: `/goals/${goal.id}`, entity_type: 'goal', entity_id: goal.id, area_id: goal.area_id }}
-      />
       <PropertiesHeader
         trail={<Trail items={[...(area ? [{ kind: 'area' as const, label: area.name, href: `/area/${areaSlug(area.name)}`, color: areaColor(area) }] : [])]} />}
         icon={

@@ -4,7 +4,6 @@ import { scheduleLabel } from '@/lib/domain/habit-rows';
 import { loadHabitRows } from '@/lib/domain/habit-rows';
 import { listAreas } from '@/lib/domain/areas';
 import { addDays, istDate } from '@/lib/time';
-import { SetPageContext } from '@/components/chat/page-context';
 import { HabitBoard } from '@/components/habits/HabitBoard';
 import { HabitHeatmap } from '@/components/habits/HabitHeatmap';
 import { WidgetGrid, type GridItem } from '@/components/widgets/WidgetGrid';
@@ -64,7 +63,6 @@ export default async function HabitsPage() {
 
   return (
     <div className="space-y-4 p-4 sm:p-6">
-      <SetPageContext ctx={{ route: '/habits', entity_type: 'none' }} />
       <header>
         <h1 className="text-xl font-semibold">Habits</h1>
         <p className="text-sm text-muted-foreground">Drag a card by its title and resize from the corner. Click a square in a heatmap to correct that day.</p>

@@ -1,5 +1,5 @@
-// A small MCP server (JSON-RPC over HTTP, no sessions) that exposes part of the chat's tool registry to a Claude chat
-// connector. Everything goes through runTool, so the same rules, audit log and undo apply as in the in-app chat.
+// A small MCP server (JSON-RPC over HTTP, no sessions) that exposes the tool registry to a Claude chat
+// connector. Everything goes through runTool, so the same rules, audit log and undo apply to every tool.
 import 'server-only';
 import { z } from 'zod';
 import { newAccumulator, registry, runTool } from '@/lib/agent/registry';

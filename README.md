@@ -1,8 +1,8 @@
 # LifeOS
 
-A single-user, chat-first life manager: goals, projects, tasks, habits, money
-and journal on one dashboard, driven mostly by talking to an agent that writes
-to the database directly.
+A single-user life manager: goals, projects, tasks, habits, money
+and journal on one dashboard, used in the app itself or by talking to Claude
+through a private connector.
 
 Built to the spec in [`docs/SPEC.md`](docs/SPEC.md). File boundaries and shared
 signatures are in [`docs/CONTRACTS.md`](docs/CONTRACTS.md).
@@ -41,15 +41,15 @@ npm run build
 ```
 app/
   (app)/            the authenticated shell: dashboard and all subpages
-  api/              chat, cron tick, notify actions, push, google oauth
+  api/              connector, pages, cron tick, notify actions, push, google oauth
   actions/          server actions the UI calls
 lib/
-  domain/           the one place business logic lives; UI and agent both call it
-  agent/            tool registry, resolver, prompt, undo, chat loop
+  domain/           the one place business logic lives; UI and connector both call it
+  agent/            the connector's tool registry, resolver and undo
   time.ts           IST dates and natural-language parsing
 components/
   tasks/            TaskViews: Board, List, filter bar
-  chat/             the chat panel
+  page/             the Notion-like page editor and its widgets
 supabase/
   migrations/       0001..0005, run in order
   seed.sql          test data

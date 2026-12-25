@@ -7,7 +7,7 @@ import type { SyncMode } from '@/lib/google/sync-mode-math';
 import { type ActionResult, run } from './_result';
 
 /**
- * The Google Calendar sync switch. This is for the Settings screen only: no connector or chat tool wraps these
+ * The Google Calendar sync switch. This is for the Settings screen only: no connector tool wraps these
  * actions, so an assistant cannot turn syncing off, hide events or change this by itself.
  */
 export type SyncChange = { mode: 'on' } | { mode: 'off' } | { mode: 'from_today'; hide_future: boolean; keep_from?: boolean };

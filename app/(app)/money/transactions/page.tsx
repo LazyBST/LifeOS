@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import { SetPageContext } from '@/components/chat/page-context';
 import { TransactionsExplorer } from '@/components/money/TransactionsExplorer';
 import { CategoriesDialog } from '@/components/money/CategoriesDialog';
 import { ImportDialog } from '@/components/money/ImportDialog';
@@ -12,7 +11,6 @@ export default async function TransactionsPage() {
   const [categories, accounts, labels, balances] = await Promise.all([listCategories(), listAccounts(), listLabels(), accountBalances()]);
   return (
     <div className="space-y-4 p-4 sm:p-6">
-      <SetPageContext ctx={{ route: '/money/transactions', entity_type: 'none' }} />
       <div className="flex items-center justify-between gap-2">
         <h1 className="text-xl font-semibold">Transactions</h1>
         <div className="flex items-center gap-2">

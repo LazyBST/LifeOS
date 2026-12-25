@@ -1,7 +1,7 @@
 'use client';
 import { useEffect } from 'react';
 
-/** Keeps the sidebar and chat alive when a page throws, and shows what to do next. */
+/** Keeps the sidebar alive when a page throws, and shows what to do next. */
 export default function ErrorPage({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => { console.error(error); }, [error]);
   return (

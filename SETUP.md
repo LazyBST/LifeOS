@@ -90,9 +90,9 @@ files depend on the earlier ones.
 1. Go to <https://console.anthropic.com/settings/keys> and create a key named `lifeos`. API usage is billed
    separately from a Claude.ai subscription, so add credits under Billing.
 2. Copy it into `ANTHROPIC_API_KEY` (step 8). It is read only on the server.
-3. The chat uses `claude-sonnet-5-5` and the morning plan `claude-haiku-4-5-20251001` by default. Set
-   `CHAT_MODEL` / `CHEAP_MODEL` in Vercel to use other Claude models.
-4. To use Gemini instead, set `LLM_PROVIDER=google`, add `GOOGLE_GENERATIVE_AI_API_KEY`, and set `CHAT_MODEL`
+3. It writes the morning plan and the journal summary, with `claude-haiku-4-5-20251001` by default. Set
+   `CHEAP_MODEL` in Vercel to use another Claude model.
+4. To use Gemini instead, set `LLM_PROVIDER=google`, add `GOOGLE_GENERATIVE_AI_API_KEY`, and set `CHEAP_MODEL`
    to a current Gemini model. A model name from the wrong provider is ignored automatically.
 5. Optional: set a monthly spend limit in the Anthropic console.
 
@@ -156,7 +156,7 @@ It prints a public key and a private key. Set:
    | `SUPABASE_SERVICE_ROLE_KEY` | Supabase → Settings → API → service_role key (**server only**) |
    | `OWNER_EMAIL` | your Gmail address |
    | `ANTHROPIC_API_KEY` | step 4 (`LLM_PROVIDER=anthropic` is the default) |
-   | `CHAT_MODEL`, `CHEAP_MODEL`, `GOOGLE_GENERATIVE_AI_API_KEY` | optional overrides / Gemini |
+   | `CHEAP_MODEL`, `GOOGLE_GENERATIVE_AI_API_KEY` | optional overrides / Gemini |
    | `CRON_SECRET` | `openssl rand -hex 32` |
    | `VAPID_PUBLIC_KEY`, `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | step 5 |
    | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | step 6 |
@@ -204,9 +204,8 @@ statement above.
 
 Open, in this order: your app domain, your Supabase project URL,
 `accounts.google.com`, `fcm.googleapis.com`. Only the app domain has to load
-for the dashboard and chat to work. If Google or FCM is blocked, calendar sync
-and push notifications are the only things affected — the in-app chat feed
-still shows every proactive message.
+for the app to work. If Google or FCM is blocked, calendar sync
+and push notifications are the only things affected.
 
 ---
 

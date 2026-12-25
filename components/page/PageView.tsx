@@ -104,8 +104,7 @@ export function PageView({ type, id, title, color }: { type: PageOwner; id: stri
 
   return (
     <LiveProvider>
-      <div className="min-h-[calc(100dvh-4rem)] bg-card md:my-6 md:min-h-[calc(100dvh-3rem)] md:rounded-2xl">
-      <div className="mx-auto w-full max-w-[52rem] px-4 pb-10 pt-6 md:pt-14">
+      <div data-full-page className="w-full px-4 pb-10 pt-6 md:px-6 md:pt-14 xl:px-12">
         <header className="group/page mb-5 flex items-center gap-3 md:px-[54px]">
           <span className="size-3 shrink-0 rounded-full" style={{ background: color }} aria-hidden />
           <h1 className="min-w-0 flex-1 truncate text-2xl md:text-3xl">{title}</h1>
@@ -122,7 +121,6 @@ export function PageView({ type, id, title, color }: { type: PageOwner; id: stri
         {problem && !opened ? (
           <div role="alert" className="rounded-xl border px-4 py-6 text-sm md:mx-[54px]"><p>Could not open this page. {problem}</p><Button variant="outline" size="sm" className="mt-3" onClick={() => void open()}>Try again</Button></div>
         ) : opened ? <PageEditor areaId={id} initial={opened.content} onChange={onChange} onReady={onReady} handle={editor} /> : <PageSkeleton />}
-      </div>
       </div>
 
       <Dialog open={dialog === 'reset'} onOpenChange={(o) => !o && setDialog(null)}>

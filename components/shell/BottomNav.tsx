@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
-import { Home, ListTodo, MessageCircle, Wallet, MoreHorizontal, CalendarDays, CheckCircle2, Library, BookOpen, BarChart3, Settings, Timer } from 'lucide-react';
+import { Home, ListTodo, Wallet, MoreHorizontal, CalendarDays, CheckCircle2, Library, BookOpen, BarChart3, Settings, Timer } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const ITEMS = [
@@ -33,13 +33,6 @@ export function BottomNav() {
   const pathname = usePathname();
   const [more, setMore] = useState(false);
   const moreActive = MORE.some((m) => isActive(pathname, m.href));
-
-  function toggleChat() {
-    // The chat panel (owned by another worker) listens for this event to
-    // open its mobile full-screen tab. Decoupled so this nav never has to
-    // know the chat panel's internal state.
-    window.dispatchEvent(new CustomEvent('lifeos:toggle-chat'));
-  }
 
   return (
     <>
@@ -91,14 +84,6 @@ export function BottomNav() {
         <CalendarDays className="size-5" />
         {ITEMS[2].label}
       </Link>
-      <button
-        type="button"
-        onClick={toggleChat}
-        className="flex flex-1 flex-col items-center justify-center gap-0.5 py-2 text-[12px] text-muted-foreground touch-target"
-      >
-        <MessageCircle className="size-5" />
-        Chat
-      </button>
       <button
         type="button"
         onClick={() => setMore((v) => !v)}

@@ -1,5 +1,5 @@
 // Progress and forecast maths (spec section 10). Pure functions so they are
-// unit-testable and identical in the UI, the chat `report` tool and the
+// unit-testable and identical in the UI, the `report` tool and the
 // nightly review.
 
 export type ProgressInput = {

@@ -13,7 +13,7 @@ describe('the Google Calendar sync switch is manual only', () => {
     expect(listTools().map((t) => t.name).filter((n) => /sync|unsync|hide|disconnect/.test(n))).toEqual([]);
   });
   it('nothing the assistant runs can change the switch: the action and the setter are not imported by the tools or the connector', () => {
-    for (const f of [...files('lib/agent'), ...files('lib/mcp'), ...files('app/api/mcp'), ...files('app/api/chat')].filter((x) => /\.tsx?$/.test(x))) {
+    for (const f of [...files('lib/agent'), ...files('lib/mcp'), ...files('app/api/mcp')].filter((x) => /\.tsx?$/.test(x))) {
       const src = readFileSync(f, 'utf8');
       expect(src, f).not.toMatch(/gcal-sync|setSyncMode|setUiState\([^)]*gcal-sync/);
     }

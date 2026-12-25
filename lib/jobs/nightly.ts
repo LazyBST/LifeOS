@@ -1,13 +1,12 @@
 // Nightly review (spec section 8): done vs planned, unfinished tasks, habits
-// missed, today's sync conflicts, then asks for a journal entry + mood. The
-// next free-text reply is picked up by lib/jobs/pending-reply.ts.
+// missed, today's sync conflicts, then a nudge to write the journal,
+// which tapping the notification opens.
 import 'server-only';
 import { admin } from '@/lib/supabase/admin';
 import { istInstant, istParts } from '@/lib/time';
 import { habitStatuses } from '@/lib/domain/habits';
 import { notify } from '@/lib/notify';
 import { claim } from './idempotency';
-import { openPendingJournal } from './pending-reply';
 import type { DailyPlan, TaskEvent } from '@/lib/types/db';
 
 export type NightlyJobError = { job: string; error: string };
@@ -84,18 +83,16 @@ export async function runNightlyReview(now: Date, errors: NightlyJobError[]): Pr
   if (conflicts.length) {
     lines.push('', `**Sync conflicts today:** ${conflicts.length}`);
   }
-  lines.push('', 'How was your day? A few lines, and a mood 1 to 5.');
+  lines.push('', 'How was your day? Tap to write a few lines and pick a mood.');
 
-  // Push action buttons carry one `id`, so Tomorrow/Next week/Drop (which
-  // target a single task each) are offered per task from the chat feed's
-  // card list rather than as buttons on this one aggregate notification —
-  // the single unfinished task case still gets real buttons.
+  // Push action buttons carry one `id`, so Tomorrow/Next week/Drop are only
+  // offered when exactly one task is unfinished.
   const singleUnfinished = unfinishedTasks.length === 1 ? unfinishedTasks[0] : null;
   await notify({
     title: 'Nightly review',
     body: lines.join('\n'),
     tag: `nightly:${date}`,
-    url: '/',
+    url: '/journal',
     id: singleUnfinished?.id,
     actions: singleUnfinished
       ? [
@@ -106,8 +103,6 @@ export async function runNightlyReview(now: Date, errors: NightlyJobError[]): Pr
       : undefined,
     bypassQuietHours: true,
   });
-
-  await openPendingJournal(date);
 
   return { ran: true, errors };
 }

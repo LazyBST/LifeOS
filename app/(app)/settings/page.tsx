@@ -1,4 +1,3 @@
-import { SetPageContext } from '@/components/chat/page-context';
 import { SettingsForm, AccountsPanel, CategoriesPanel } from '@/components/settings/SettingsForm';
 import { PushSetup } from '@/components/settings/PushSetup';
 import { GoogleConnect } from '@/components/settings/GoogleConnect';
@@ -122,7 +121,6 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="flex flex-col gap-4 p-4 sm:p-6">
-      <SetPageContext ctx={{ route: '/settings', entity_type: 'none' }} />
       <h1 className="text-lg font-semibold">Settings</h1>
 
       <section className="rounded-xl border border-border bg-card p-3">

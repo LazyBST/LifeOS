@@ -5,7 +5,6 @@ import { habitStreak } from '@/lib/domain/progress';
 import { spendByCategory, formatINR } from '@/lib/domain/money';
 import { listJournal } from '@/lib/domain/journal';
 import { addDays, istDate } from '@/lib/time';
-import { SetPageContext } from '@/components/chat/page-context';
 import { RangeTabs } from '@/components/analytics/RangeTabs';
 import { GoalProgressChart } from '@/components/analytics/GoalProgressChart';
 import { HabitConsistency } from '@/components/analytics/HabitConsistency';
@@ -123,7 +122,6 @@ export default async function AnalyticsPage() {
 
   return (
     <div className="space-y-4 p-4 sm:p-6">
-      <SetPageContext ctx={{ route: '/analytics', entity_type: 'none' }} />
       <header>
         <h1 className="text-xl font-semibold">Analytics</h1>
         <p className="text-sm text-muted-foreground">Drag a card by its title and resize from the corner. Your layout is saved on every device.</p>

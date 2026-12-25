@@ -7,7 +7,6 @@ import { projectForecasts } from '@/lib/domain/analytics';
 import { readNotes } from '@/lib/domain/notes';
 import { Trail } from '@/components/entity/Trail';
 import { areaColor } from '@/lib/domain/areas-colors';
-import { SetPageContext } from '@/components/chat/page-context';
 import { PropertiesHeader } from '@/components/entity/PropertiesHeader';
 import { ProgressBar } from '@/components/entity/ProgressBar';
 import { InlineText } from '@/components/entity/InlineText';
@@ -42,9 +41,6 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
 
   return (
     <div className="space-y-6 p-4 md:p-6">
-      <SetPageContext
-        ctx={{ route: `/projects/${project.id}`, entity_type: 'project', entity_id: project.id, area_id: project.area_id }}
-      />
       <PropertiesHeader
         trail={<Trail items={[...(area ? [{ kind: 'area' as const, label: area.name, href: `/area/${areaSlug(area.name)}`, color: areaColor(area) }] : []), ...(goal ? [{ kind: 'goal' as const, label: goal.title, href: `/goals/${goal.id}` }] : [])]} />}
         eyebrow={

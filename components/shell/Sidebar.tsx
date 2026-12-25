@@ -86,39 +86,14 @@ const COLLAPSED_KEY = 'lifeos:sidebar:collapsed';
 export function Sidebar({ areas }: { areas: NavArea[] }) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
-  // set when the chat (not the user) folded the sidebar, so closing the chat can put it back
-  const foldedByChat = useRef(false);
-  const before = useRef(false);
 
-  useEffect(() => {
-    let manual = false;
-    try { manual = localStorage.getItem(COLLAPSED_KEY) === '1'; } catch {}
-    before.current = manual;
-    const chatOpen = (window as unknown as { __lifeosChatOpen?: boolean }).__lifeosChatOpen === true;
-    if (chatOpen) foldedByChat.current = true;
-    setCollapsed(manual || chatOpen);
-    function onChat(e: Event) {
-      const open = (e as CustomEvent<{ open: boolean }>).detail?.open;
-      if (open) {
-        if (!foldedByChat.current) before.current = collapsedRef.current;
-        foldedByChat.current = true;
-        setCollapsed(true);
-      } else if (foldedByChat.current) {
-        foldedByChat.current = false;
-        setCollapsed(before.current);
-      }
-    }
-    window.addEventListener('lifeos:chat:state', onChat);
-    return () => window.removeEventListener('lifeos:chat:state', onChat);
-  }, []);
+  useEffect(() => { try { setCollapsed(localStorage.getItem(COLLAPSED_KEY) === '1'); } catch {} }, []);
 
   const collapsedRef = useRef(collapsed);
   useEffect(() => { collapsedRef.current = collapsed; }, [collapsed]);
 
   const toggle = useCallback(() => {
     const next = !collapsedRef.current;
-    foldedByChat.current = false; // the user decided: closing the chat no longer changes it
-    before.current = next;
     setCollapsed(next);
     try { localStorage.setItem(COLLAPSED_KEY, next ? '1' : '0'); } catch {}
   }, []);

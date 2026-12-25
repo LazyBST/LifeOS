@@ -65,7 +65,7 @@ self.addEventListener('notificationclick', (event: NotificationEvent) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action, id: event.notification.tag }),
       }).catch(() => {
-        /* best effort — the next sync will retry via the chat feed */
+        /* best effort — the next sync will retry on its own */
       }),
     );
     return;

@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import { SetPageContext } from '@/components/chat/page-context';
 import { WalletSummary } from '@/components/money/WalletSummary';
 import { AddTransactionForm } from '@/components/money/AddTransactionForm';
 import { AccountsPanel } from '@/components/money/AccountsPanel';
@@ -218,7 +217,6 @@ export default async function MoneyPage({ searchParams }: MoneyPageProps) {
 
   return (
     <div className="space-y-4 p-4 sm:p-6">
-      <SetPageContext ctx={{ route: '/money', entity_type: 'none' }} />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-xl font-semibold">Money</h1>
         <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center [&>*]:w-full sm:[&>*]:w-auto">

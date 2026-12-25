@@ -2,7 +2,6 @@ import { redirect } from 'next/navigation';
 import { after } from 'next/server';
 import { syncGoogleIfStale } from '@/lib/google/auto';
 import { currentUser } from '@/lib/auth';
-import { PageContextProvider } from '@/components/chat/page-context';
 import { StatusProvider } from '@/components/status/StatusProvider';
 import { listStatuses } from '@/lib/domain/statuses';
 import { listAreas } from '@/lib/domain/areas';
@@ -21,9 +20,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
   const [statuses, areas] = await Promise.all([listStatuses(), listAreas()]);
   return (
     <StatusProvider statuses={statuses}>
-      <PageContextProvider>
-        <AppShell areas={areas}>{children}</AppShell>
-      </PageContextProvider>
+      <AppShell areas={areas}>{children}</AppShell>
     </StatusProvider>
   );
 }

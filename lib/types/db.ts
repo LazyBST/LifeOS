@@ -16,8 +16,6 @@ export type TaskStatus = string;
 export type Priority = 'P0' | 'P1' | 'P2' | 'P3';
 export type TimeOfDay = 'morning' | 'afternoon' | 'evening' | 'any';
 export type TxKind = 'expense' | 'income' | 'settlement' | 'transfer';
-export type ChatChannel = 'web' | 'system';
-export type ChatRole = 'user' | 'assistant' | 'tool';
 export type EventSource = 'web' | 'chat' | 'gcal' | 'system';
 
 export const PRIORITIES: Priority[] = ['P0', 'P1', 'P2', 'P3'];
@@ -174,25 +172,6 @@ export type DailyPlan = {
   task_ids: UUID[];
   plan_md: string | null;
   accepted_at: Instant | null;
-};
-
-export type ChatMessage = {
-  id: number;
-  channel: ChatChannel;
-  role: ChatRole;
-  content: ChatContent;
-  page_context: PageContext | null;
-  created_at: Instant;
-};
-
-/** Stored shape of `chat_messages.content`. */
-export type ChatContent = {
-  text: string;
-  cards?: ToolResultCard[];
-  /** present on role='tool' rows */
-  tool?: string;
-  /** a pending disambiguation question, answered by the next message */
-  pending?: PendingChoice | null;
 };
 
 export type ToolResultCard = {

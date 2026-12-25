@@ -189,7 +189,7 @@ export function CalendarWeek({ initial = null }: { initial?: WeekData | null } =
     }
   }
   const local = (fn: (d: WeekData) => WeekData) => setData((d) => (d ? fn(d) : d));
-  // anything created or changed in the app (tasks, chat) shows up right away; also refresh on returning to the tab
+  // anything created or changed in the app (a task, the timer) shows up right away; also refresh on returning to the tab
   useEffect(() => {
     const again = () => { if (document.visibilityState === 'visible') void load(ws, true); };
     window.addEventListener('lifeos:changed', again);

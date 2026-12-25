@@ -1,4 +1,3 @@
-import { SetPageContext } from '@/components/chat/page-context';
 import { AddBookForm } from '@/components/books/AddBookForm';
 import { BookCard } from '@/components/books/BookCard';
 import { listBooks, recentSessions, statsFor } from '@/lib/domain/books';
@@ -30,7 +29,6 @@ export default async function BooksPage() {
 
   return (
     <div className="space-y-6 p-4 md:p-6">
-      <SetPageContext ctx={{ route: '/books', entity_type: 'none' }} />
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold">Books</h1>
         <p className="text-sm text-muted-foreground">{finishedThisYear} finished this year · {pages30} pages in the last 30 days · {books.filter((b) => b.status === 'to_read').length} waiting</p>

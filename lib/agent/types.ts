@@ -1,4 +1,4 @@
-// The one tool-registry contract shared by the web chat and the scheduled jobs
+// The one tool-registry contract behind the Claude connector
 // (spec section 3). Each tool is {name, description, zod schema, handler}.
 import type { z } from 'zod';
 import type { PageContext, ToolResultCard, PendingChoice } from '@/lib/types/db';
@@ -6,7 +6,6 @@ import type { PageContext, ToolResultCard, PendingChoice } from '@/lib/types/db'
 export type ToolContext = {
   /** page the user is on; drives "add a task" with no parent (spec section 7) */
   page: PageContext;
-  /** 'web' for the chat panel, 'system' for cron jobs */
   channel: 'web' | 'system';
   /** ids touched earlier in this conversation, most recent first */
   recent: { type: string; id: string; title: string }[];

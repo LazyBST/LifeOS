@@ -5,7 +5,6 @@ import { listProjects } from '@/lib/domain/projects';
 import { listTasks } from '@/lib/domain/tasks';
 import { areaProgress } from '@/lib/domain/area-progress';
 import { goalForecasts, projectProgressRows } from '@/lib/domain/analytics';
-import { SetPageContext } from '@/components/chat/page-context';
 import { PropertiesHeader } from '@/components/entity/PropertiesHeader';
 import { ProgressBar } from '@/components/entity/ProgressBar';
 import { AddGoal } from '@/components/entity/AddGoal';
@@ -19,7 +18,7 @@ import { Reorderable } from '@/components/widgets/Reorderable';
 import type { Area, Task } from '@/lib/types/db';
 
 /** The area page as it was before the Notion-like pages; shown while "New area pages" is off in Settings. */
-export async function ClassicArea({ area, slug }: { area: Area; slug: string }) {
+export async function ClassicArea({ area }: { area: Area }) {
   const [goals, forecasts, projectRows, openTasks] = await Promise.all([
     listGoals({ area_id: area.id }),
     goalForecasts(),
@@ -45,7 +44,6 @@ export async function ClassicArea({ area, slug }: { area: Area; slug: string }) 
 
   return (
     <div className="space-y-6 p-4 md:p-6">
-      <SetPageContext ctx={{ route: `/area/${slug}`, entity_type: 'area', entity_id: area.id, area_id: area.id }} />
 
       <PropertiesHeader
         icon={<span className="inline-block size-3 rounded-full" style={{ background: color }} />}

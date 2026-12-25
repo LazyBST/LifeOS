@@ -5,14 +5,13 @@ import type { OwedByLabel } from '@/lib/types/db';
 import { formatINR } from '@/lib/format';
 
 
-/** Fills in the Settle form on the page and scrolls to it. When there is no form on the page, falls back to the chat. */
-function settle(detail: { direction: 'received' | 'paid'; amount: number; counterparty: string }, chatText: string) {
+/** Fills in the Settle form on the page and scrolls to it. When there is no form on the page, opens Money, which has it. */
+function settle(detail: { direction: 'received' | 'paid'; amount: number; counterparty: string }) {
   try {
     const e = new CustomEvent('lifeos:settle:prefill', { detail: { ...detail, handled: false } });
     window.dispatchEvent(e);
     if ((e.detail as { handled: boolean }).handled) return;
-    window.dispatchEvent(new CustomEvent('lifeos:chat:open'));
-    window.dispatchEvent(new CustomEvent('lifeos:chat:prefill', { detail: { text: chatText } }));
+    window.location.assign('/money');
   } catch {
     // no-op: event unsupported
   }
@@ -49,12 +48,7 @@ export function OwedList({ owed }: OwedListProps) {
               variant="outline"
               size="sm"
               className="h-11 shrink-0 sm:h-7"
-              onClick={() =>
-                settle(
-                  { direction: positive ? 'received' : 'paid', amount, counterparty: row.label },
-                  positive ? `${row.label} paid me back ${formatINR(amount)} on ` : `I paid ${row.label} ${formatINR(amount)}`,
-                )
-              }
+              onClick={() => settle({ direction: positive ? 'received' : 'paid', amount, counterparty: row.label })}
             >
               Settle
             </Button>

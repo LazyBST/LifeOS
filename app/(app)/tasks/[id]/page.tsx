@@ -7,7 +7,6 @@ import { DeleteTaskButton } from '@/components/entity/DeleteTaskButton';
 import { Trail, type TrailItem } from '@/components/entity/Trail';
 import { areaColor } from '@/lib/domain/areas-colors';
 import { TaskHabitDay } from '@/components/tasks/TaskHabitDay';
-import { SetPageContext } from '@/components/chat/page-context';
 import { PropertiesHeader } from '@/components/entity/PropertiesHeader';
 import { InlineText } from '@/components/entity/InlineText';
 import { InlineSelect } from '@/components/entity/InlineSelect';
@@ -78,9 +77,6 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
 
   return (
     <div className="space-y-6 p-4 md:p-6">
-      <SetPageContext
-        ctx={{ route: `/tasks/${task.id}`, entity_type: 'task', entity_id: task.id, area_id: task.area_id }}
-      />
       <PropertiesHeader
         actions={<DeleteTaskButton id={task.id} title={task.title} backTo={task.parent_task_id ? `/tasks/${task.parent_task_id}` : task.project_id ? `/projects/${task.project_id}` : task.goal_id ? `/goals/${task.goal_id}` : '/'} />}
         trail={<Trail items={trailItems} />}
