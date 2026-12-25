@@ -34,6 +34,8 @@ For each common thing you say, which tools to call and in what order. The full l
 | "Make the gym a focus habit, at the top" | `habit_update(ref="gym", is_focus=true, sort_order=1)` |
 | "How are my focus habits?" | `habit_status(focus_only=true)`; if `never_miss_twice` is true, say that habit first: it was missed the last time it was scheduled (`missed_on`) and is not done yet |
 | "Order my focus habits: meditate, gym, read" | `habit_reorder(habits=["meditate", "gym", "read"])`. Habits not named keep their places |
+| "Let the DSA sheet task count for my DSA habit today" | `habit_link_task(habit_ref="DSA", task_ref="DSA sheet", date="today")`. Finishing the task ticks the habit; moving it takes the link along when the habit is scheduled that day, and drops it when it is not |
+| "That task shouldn't count for the habit" | `habit_unlink_task(task_ref)` |
 | "Bring back the meditation habit" | `habit_unarchive(name="meditation")` |
 | "Attach gym to my fitness goal" | `goal_link_habit(habit_ref="gym", ref="fitness")` |
 

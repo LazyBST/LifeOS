@@ -7,17 +7,20 @@ import { istInstant } from '@/lib/time';
 import { listAreas } from './areas';
 import { areaColor } from './areas-colors';
 import { checkinsBetween, listHabits, habitDueOn, habitDayTimes } from './habits';
+import { dayKey, linkedTasks } from './habit-tasks';
+import { hideLinkedHabits } from './calendar-prefs';
 import { bySortOrder, lastMissed, neverMissTwice } from './habit-focus';
 import { habitStreak } from './progress';
 import { minutesOfTime } from './day-layout';
 
+export type CountsFor = { habit: string; /** the habit is ticked that day (by this task, another one, or by hand) */ ticked: boolean };
 export type EditableEvent = { id: string; summary: string; start: string; end: string; allDay: boolean; description: string | null; location: string | null; canEdit: boolean; recurring: boolean };
-export type WeekBlock = { id: string; title: string; start: string; end: string; kind: 'event' | 'task' | 'habit'; /** the colour of the area it belongs to */ color?: string; /** the Area's name */ area?: string; done?: boolean; href?: string; event?: EditableEvent; habit?: { id: string; date: string; emoji: string | null; missed: boolean; skipped: boolean; /** a focus habit */ focus?: boolean } };
-export type UntimedItem = { kind: 'task' | 'habit'; color?: string; id: string; title: string; date: string; done: boolean; missed?: boolean; href?: string; emoji?: string | null; skipped?: boolean; /** a focus habit */ focus?: boolean };
+export type WeekBlock = { id: string; title: string; start: string; end: string; kind: 'event' | 'task' | 'habit'; /** the colour of the area it belongs to */ color?: string; /** the Area's name */ area?: string; done?: boolean; href?: string; /** the habit this task counts for that day */ countsFor?: CountsFor; event?: EditableEvent; habit?: { id: string; date: string; emoji: string | null; missed: boolean; skipped: boolean; /** a focus habit */ focus?: boolean } };
+export type UntimedItem = { kind: 'task' | 'habit'; color?: string; id: string; title: string; date: string; done: boolean; missed?: boolean; href?: string; emoji?: string | null; skipped?: boolean; /** a focus habit */ focus?: boolean; /** the habit this task counts for that day */ countsFor?: CountsFor };
 /** A focus habit on one day it is due, for the day view's Focus section. */
-export type FocusItem = { id: string; title: string; emoji: string | null; color?: string; date: string; time: string | null; done: boolean; missed: boolean; skipped: boolean; streak: number; best: number; /** its last scheduled day, when that was missed */ missedOn: string | null; /** missed last time and not done yet today */ warn: boolean };
+export type FocusItem = { id: string; title: string; emoji: string | null; color?: string; date: string; time: string | null; done: boolean; missed: boolean; skipped: boolean; /** tasks that count for it that day */ tasks?: string[]; streak: number; best: number; /** its last scheduled day, when that was missed */ missedOn: string | null; /** missed last time and not done yet today */ warn: boolean };
 export type WeekBar = { id: string; title: string; from: string; to: string; kind: 'goal' | 'project'; href: string; color?: string };
-export type WeekData = { weekStart: string; blocks: WeekBlock[]; allDay: { id: string; title: string; date: string; event?: EditableEvent }[]; bars: WeekBar[]; untimed: UntimedItem[]; /** in the saved order, top first */ focus?: FocusItem[]; sync: { error: string | null; okAt: string | null; cached: number } | null };
+export type WeekData = { weekStart: string; blocks: WeekBlock[]; allDay: { id: string; title: string; date: string; event?: EditableEvent }[]; bars: WeekBar[]; untimed: UntimedItem[]; /** in the saved order, top first */ focus?: FocusItem[]; /** the setting: a habit's block gives way to its linked task */ hideLinked?: boolean; sync: { error: string | null; okAt: string | null; cached: number } | null };
 
 /** Everything the week view draws: calendar events, timed tasks, all-day items, goal/project spans. */
 export async function weekData(weekStart: string): Promise<WeekData> {
@@ -39,6 +42,8 @@ export async function weekData(weekStart: string): Promise<WeekData> {
     habitDayTimes(addDays(weekStart, -7), weekEnd), // a week before too: when was each habit last due?
   ]);
   habitsP.catch(() => undefined); // read inside the try below; this only keeps an early failure from being reported twice
+  const linkedP = linkedTasks(weekStart, weekEnd).catch(() => new Map() as Awaited<ReturnType<typeof linkedTasks>>);
+  const hideP = hideLinkedHabits();
   const stateP = admin().from('calendar_sync_state').select('last_error,last_ok_at,cached_events').maybeSingle();
   const loadEvents = async () => {
     if (!(await connectedP)) return { data: [], error: null }; // not connected: the events cached earlier are hidden
@@ -91,6 +96,8 @@ export async function weekData(weekStart: string): Promise<WeekData> {
   }
   try {
     const [habits, checks, dayTimes] = await habitsP;
+    const linked = await linkedP, hide = await hideP;
+    const drawn = new Set([...blocks, ...untimed].filter((x) => x.kind === 'task').map((x) => x.id)); // tasks on this week's calendar
     const override = new Map(dayTimes.map((o) => [`${o.habit_id}|${o.day}`, o]));
     const value = new Map(((checks.data ?? []) as { habit_id: string; checkin_date: string; value: number }[]).map((c) => [`${c.habit_id}|${c.checkin_date}`, Number(c.value)]));
     for (let i = 0; i < 7; i++) {
@@ -102,6 +109,13 @@ export async function weekData(weekStart: string): Promise<WeekData> {
         const done = (v ?? 0) >= Number(h.target_value);
         const missed = v === -1;
         const skipped = v === -2;
+        // tasks that count for this habit today: they wear its name, and (unless switched off) stand in for its block
+        const mine = hide ? (linked.get(dayKey(h.id, date)) ?? []).filter((t) => drawn.has(t.id)) : [];
+        for (const t of mine) {
+          const countsFor = { habit: h.name, ticked: done };
+          for (const x of [...blocks, ...untimed]) if (x.kind === 'task' && x.id === t.id) x.countsFor = countsFor;
+        }
+        if (mine.length) continue;
         const sMin = minutesOfTime(o ? o.start_time : h.start_time);
         if (sMin === null) { untimed.push({ kind: 'habit', color: h.area_id ? areaHex.get(h.area_id) : undefined, id: h.id, title: h.name, date, done, missed, skipped, emoji: h.emoji, ...(h.is_focus ? { focus: true } : {}) }); continue; }
         const eMin = minutesOfTime(o ? o.end_time : h.end_time) ?? sMin + 5;
@@ -123,7 +137,7 @@ export async function weekData(weekStart: string): Promise<WeekData> {
         const missedOn = lastMissed({ today: date, dueOn, createdAt: h.created_at, checkins, target });
         focus.push({
           id: h.id, title: h.name, emoji: h.emoji, color: h.area_id ? areaHex.get(h.area_id) : undefined, date, time: (o ? o.start_time : h.start_time)?.slice(0, 5) ?? null,
-          done, missed: v === -1, skipped, streak: current, best: longest,
+          done, missed: v === -1, skipped, ...(hide && linked.get(dayKey(h.id, date))?.length ? { tasks: linked.get(dayKey(h.id, date))!.map((t) => t.title) } : {}), streak: current, best: longest,
           missedOn, warn: date === today && neverMissTwice({ focus: true, missedOn, dueToday: true, doneToday: done, skippedToday: skipped }),
         });
       }
@@ -132,5 +146,5 @@ export async function weekData(weekStart: string): Promise<WeekData> {
 
   const { data: st } = await stateP;
   const sync = st && (await connectedP) ? { error: (st.last_error as string | null) ?? null, okAt: (st.last_ok_at as string | null) ?? null, cached: Number(st.cached_events ?? 0) } : null;
-  return { weekStart, blocks, allDay, bars, untimed, focus, sync };
+  return { weekStart, blocks, allDay, bars, untimed, focus, hideLinked: await hideP, sync };
 }

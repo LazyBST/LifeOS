@@ -1,6 +1,6 @@
 # Life OS connector: every tool
 
-Generated from the code by `scripts/gen-mcp-docs.ts` (121 tools). Times are India time (IST); dates are `YYYY-MM-DD` or plain words like "tomorrow" where a parameter says so; times are `HH:MM`. Amounts are rupees with at most two decimals, handled as exact paise. **No tool deletes or restores anything.** Every change is recorded and can be reversed with `undo_last` or `undo_by_id`. A tool that changes many things at once previews first and only writes when called again with `apply: true`.
+Generated from the code by `scripts/gen-mcp-docs.ts` (123 tools). Times are India time (IST); dates are `YYYY-MM-DD` or plain words like "tomorrow" where a parameter says so; times are `HH:MM`. Amounts are rupees with at most two decimals, handled as exact paise. **No tool deletes or restores anything.** Every change is recorded and can be reversed with `undo_last` or `undo_by_id`. A tool that changes many things at once previews first and only writes when called again with `apply: true`.
 
 ## Reading and search
 
@@ -143,7 +143,7 @@ Example: `habit_checkin({"ref":"Deel"})`
 
 ### `habit_status` (read only)
 
-Today's (or a given date's) habit statuses: due, done, current and best streak, is_focus, sort_order, and never_miss_twice (a focus habit whose last scheduled day, missed_on, was missed and that is not done yet today).
+Today's (or a given date's) habit statuses: due, done, current and best streak, is_focus, sort_order, linked_tasks (tasks that count for it that day), and never_miss_twice (a focus habit whose last scheduled day, missed_on, was missed and that is not done yet today).
 
 | Parameter | Type | Required | Meaning |
 |---|---|---|---|
@@ -237,6 +237,28 @@ How habits went over a date range (at most 120 days): done, missed, skipped and 
 | `to` | string |  | last day; default today |
 
 Example: `habit_history({"from":"2026-12-05"})`
+
+### `habit_link_task`
+
+Make one task count for a habit on one day: finishing the task ticks the habit for that day, and moving the task takes the link along. Several tasks can count for the same habit on the same day. (For a standing link between a habit and a goal, project or task use habit_link.)
+
+| Parameter | Type | Required | Meaning |
+|---|---|---|---|
+| `habit_ref` | string | yes | the habit: its id or name |
+| `task_ref` | string | yes | the task: its id or name |
+| `date` | string |  | the day it counts for, YYYY-MM-DD or words; default the task's own day. A task without a date gets this day (today if left out). |
+
+Example: `habit_link_task({"habit_ref":"Deel","task_ref":"Deel"})`
+
+### `habit_unlink_task`
+
+Stop a task counting for its habit. The task and the habit both stay. A tick the task made is taken back, unless another finished task counts for the same day; a tick made by hand stays.
+
+| Parameter | Type | Required | Meaning |
+|---|---|---|---|
+| `task_ref` | string | yes | the task to unlink: its id or name |
+
+Example: `habit_unlink_task({"task_ref":"Deel"})`
 
 ### `habit_link`
 
@@ -823,7 +845,7 @@ Example: `pomodoro_log_break({"minutes":60})`
 
 ### `schedule_range` (read only)
 
-Everything scheduled over one or more days: tasks (with time, length, status and when they were completed) and calendar events. Use it for a morning briefing, to find free time, and to look back at a pattern (for example query "sleep" over the last 7 days to see when sleep tasks were done). Times are India time.
+Everything scheduled over one or more days: tasks (with time, length, status, when they were completed, and counts_for: the habit they count for that day) and calendar events. Use it for a morning briefing, to find free time, and to look back at a pattern (for example query "sleep" over the last 7 days to see when sleep tasks were done). Times are India time.
 
 | Parameter | Type | Required | Meaning |
 |---|---|---|---|

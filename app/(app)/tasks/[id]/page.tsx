@@ -6,6 +6,7 @@ import { admin } from '@/lib/supabase/admin';
 import { DeleteTaskButton } from '@/components/entity/DeleteTaskButton';
 import { Trail, type TrailItem } from '@/components/entity/Trail';
 import { areaColor } from '@/lib/domain/areas-colors';
+import { TaskHabitDay } from '@/components/tasks/TaskHabitDay';
 import { SetPageContext } from '@/components/chat/page-context';
 import { PropertiesHeader } from '@/components/entity/PropertiesHeader';
 import { InlineText } from '@/components/entity/InlineText';
@@ -146,6 +147,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       />
 
       <LedgerSection name={task.title} agreed={task.original_due_date ?? task.due_date} current={task.due_date} completedOn={task.completed_at ? istDay(task.completed_at) : null} ledger={ledger} slips={slips} agreedSave={{ entity: 'task', id: task.id, field: 'original_due_date', mode: 'nullable' }} completedSave={{ entity: 'task', id: task.id, field: 'completed_at', mode: 'noon' }} />
+
+      <TaskHabitDay task={task} />
 
       <LinkedHabits entityType="task" entityId={task.id} areaId={task.area_id} title="Habits for this task" />
 

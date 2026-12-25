@@ -5,6 +5,7 @@ import { addDays, istDate, istParts } from '@/lib/time';
 import { habitStreak } from './progress';
 import { bySortOrder, lastMissed, moveToPosition, neverMissTwice, reorderWithin } from './habit-focus';
 import { getOrder } from './order';
+import { dropHabitLinks } from './habit-tasks';
 import type { Habit, HabitCheckin, TimeOfDay, UUID } from '@/lib/types/db';
 
 export type HabitInput = {
@@ -116,6 +117,7 @@ export async function updateHabit(id: UUID, patch: HabitPatch): Promise<Habit> {
   }
   const { data, error } = await admin().from('habits').update(row).eq('id', id).select('*').single();
   if (error) throw new Error(`habit_update: ${error.message.includes('is_focus') ? NEEDS_0030 : error.message.includes('start_time') || error.message.includes('gtask_title') ? 'run migration 0015 (and 0010) first' : error.message}`);
+  if (patch.archived_at) await dropHabitLinks(id);
   return data as Habit;
 }
 
@@ -331,6 +333,7 @@ export async function setHabitDay(habitId: UUID, date: string, state: DayState):
   if (date > istDate()) throw new Error('You cannot check in a future day.');
   const value = state === 'done' ? Number(habit.target_value) : state === 'missed' ? -1 : state === 'skipped' ? -2 : 0;
   await checkinHabit(habitId, { date, value, note: state === 'missed' ? 'missed' : state === 'skipped' ? 'skipped' : date === istDate() ? undefined : 'edited later' });
+  if (state === 'skipped') await dropHabitLinks(habitId, date);
 }
 
 // ---- a habit's time on one particular day ---------------------------------------
@@ -380,6 +383,7 @@ export async function moveHabitOccurrence(habitId: UUID, from: string, to: strin
   const t1 = end ?? fromTimes?.end_time ?? habit.end_time ?? null;
   const { error } = await admin().from('habit_day_times').upsert({ habit_id: habitId, day: to, start_time: t0, end_time: t0 && t1 && t1 > t0 ? t1 : null, extra: true }, { onConflict: 'habit_id,day' });
   if (error) throw new Error(error.message.includes('extra') ? 'Run supabase/migrations/0022_habit_extra_days.sql first.' : error.message);
+  await dropHabitLinks(habitId, from); // the session is on another day now, so tasks on this one no longer count for it
   if (fromTimes?.extra) {
     await admin().from('habit_day_times').delete().eq('habit_id', habitId).eq('day', from); // moving an extra one on: nothing to skip
   } else {

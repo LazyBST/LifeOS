@@ -12,6 +12,7 @@ import type { z } from 'zod';
 import type { ToolContext, ToolDef, ToolOutcome, ToolRegistry } from './types';
 import { ToolError } from './types';
 import { recordAction } from './audit';
+import { trackHabitEffects, type HabitEffect } from '@/lib/domain/habit-effects';
 import type { PendingChoice, ToolResultCard } from '@/lib/types/db';
 import { coreTools } from './tools/core';
 import { entityTools } from './tools/entities';
@@ -24,6 +25,7 @@ import { dashboardTools } from './tools/dashboard';
 import { bookTools } from './tools/books';
 import { scheduleTools } from './tools/schedule';
 import { habitTools2 } from './tools/habits2';
+import { habitDayTools } from './tools/habit-days';
 import { taskTools2 } from './tools/tasks2';
 import { entityTools2 } from './tools/entities2';
 import { calendarTools2 } from './tools/calendar2';
@@ -57,6 +59,7 @@ export const registry: ToolRegistry = registerTools(
   bookTools,
   scheduleTools,
   habitTools2,
+  habitDayTools,
   taskTools2,
   entityTools2,
   calendarTools2,
@@ -103,6 +106,13 @@ function toModelResult(outcome: ToolOutcome): Record<string, unknown> {
   return result;
 }
 
+const outcomeSays = (o: ToolOutcome, notes: string[]): boolean => notes.every((n) => o.message.includes(n));
+/** The action's `after`, carrying the habit changes that came with it (see restoreEffects). */
+function withEffects(after: unknown, effects: HabitEffect[]): unknown {
+  if (!effects.length) return after ?? null;
+  return { ...(after && typeof after === 'object' && !Array.isArray(after) ? after : { value: after ?? null }), habit_effects: effects };
+}
+
 /**
  * Runs one named tool with the spec's safety rules applied: confirm-required
  * tools refuse without `confirm: true`, a mutating tool refuses once the
@@ -140,7 +150,9 @@ export async function runTool(name: string, rawInput: unknown, ctx: ToolContext,
   }
 
   try {
-    const outcome = await def.handler(input, ctx);
+    // what the tool changes on tasks may tick, untick or relink a habit; that is kept with the action so undo covers it
+    const { result, effects, notes } = await trackHabitEffects(() => def.handler(input, ctx));
+    const outcome = notes.length && !outcomeSays(result, notes) ? { ...result, message: `${result.message} ${[...new Set(notes)].slice(0, 5).join(' ')}` } : result;
     acc.actions.push({ tool: def.name, input, outcome });
     if (outcome.touched?.length) ctx.recent.unshift(...outcome.touched);
     if (outcome.cards?.length) acc.cards.push(...outcome.cards);
@@ -150,7 +162,7 @@ export async function runTool(name: string, rawInput: unknown, ctx: ToolContext,
     } else if (mutating) {
       const data = outcome.data as { before?: unknown; after?: unknown } | undefined;
       if (data && ('before' in data || 'after' in data)) {
-        await recordAction(def.name, input, data.before ?? null, data.after ?? null);
+        await recordAction(def.name, input, data.before ?? null, withEffects(data.after, effects));
         acc.mutationCount += 1;
       }
     }

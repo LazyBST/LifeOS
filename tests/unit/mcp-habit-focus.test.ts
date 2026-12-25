@@ -14,7 +14,7 @@ vi.mock('@/lib/domain/habits', async (orig) => ({
   updateHabit: (id: string, p: object) => updateHabit(id, p), createHabit: (p: { name: string }) => createHabit(p), placeHabit: (id: string, n: number) => placeHabit(id, n), reorderHabits: (ids: string[]) => reorderHabits(ids),
 }));
 vi.mock('@/lib/domain/tasks', async (orig) => ({ ...(await orig<object>()), listTasks: async () => [] }));
-vi.mock('@/lib/supabase/admin', () => ({ admin: () => ({ from: (t: string) => { const q: Record<string, unknown> = {}; for (const m of ['select', 'eq', 'is', 'in', 'order', 'limit', 'update']) q[m] = () => q; q.maybeSingle = async () => ({ data: null }); q.then = (ok: (v: unknown) => unknown) => ok({ data: t === 'habits' ? table : t === 'habit_checkins' ? checkins : [], error: null }); return q; } }) }));
+vi.mock('@/lib/supabase/admin', () => ({ admin: () => ({ from: (t: string) => { const q: Record<string, unknown> = {}; for (const m of ['select', 'eq', 'is', 'in', 'order', 'limit', 'update', 'gte', 'lte']) q[m] = () => q; q.maybeSingle = async () => ({ data: null }); q.then = (ok: (v: unknown) => unknown) => ok({ data: t === 'habits' ? table : t === 'habit_checkins' ? checkins : [], error: null }); return q; } }) }));
 vi.mock('@/lib/agent/resolver', async (orig) => ({ ...(await orig<object>()), resolveRef: async (ref: string) => (ref === 'two' ? { kind: 'ask', options: [{ id: 'x', title: 'X' }, { id: 'y', title: 'Y' }] } : habits.some((h) => h.id === ref) ? { kind: 'auto', pick: { id: ref, title: ref }, options: [] } : { kind: 'none' }) }));
 
 import { dailyTools } from '@/lib/agent/tools/daily';
@@ -46,7 +46,7 @@ describe('habit_status', () => {
 describe('get_today', () => {
   it('adds is_focus and sort_order to the habits due, and lists focus habits in order with their streaks', async () => {
     const d = (await run('get_today', {})).data as { habits_due: object[]; focus_habits: { name: string }[] };
-    expect(d.habits_due[1]).toEqual({ id: 'Gym', name: 'Gym', done: false, missed: false, skipped: false, is_focus: true, sort_order: 3 });
+    expect(d.habits_due[1]).toEqual({ id: 'Gym', name: 'Gym', done: false, missed: false, skipped: false, is_focus: true, sort_order: 3, linked_tasks: [] });
     expect(d.focus_habits.map((h) => h.name)).toEqual(['Meditate', 'Gym']);
     expect(d.focus_habits[1]).toMatchObject({ current_streak: 0, best_streak: 4, missed_on: '2026-12-21', never_miss_twice: true });
     expect((await run('get_today', {})).message).toContain('Focus habits: 1 of 2 done. Do not miss twice: Gym (missed on Monday).');

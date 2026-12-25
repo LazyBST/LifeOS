@@ -21,6 +21,7 @@ import { resolveRanked, type Candidate } from '../rank';
 import { parseDateIST, istInstant, formatDate, istDate } from '@/lib/time';
 import { admin } from '@/lib/supabase/admin';
 import { areaByName } from '@/lib/domain/areas';
+import { dayKey, linkedTasks } from '@/lib/domain/habit-tasks';
 import { bySortOrder, missedWhen } from '@/lib/domain/habit-focus';
 import {
   createReminder, listReminders, cancelReminder,
@@ -391,7 +392,7 @@ const habitStatusSchema = z.object({
 
 const habitStatus: ToolDef<typeof habitStatusSchema> = {
   name: 'habit_status',
-  description: "Today's (or a given date's) habit statuses: due, done, current and best streak, is_focus, sort_order, and never_miss_twice (a focus habit whose last scheduled day, missed_on, was missed and that is not done yet today).",
+  description: "Today's (or a given date's) habit statuses: due, done, current and best streak, is_focus, sort_order, linked_tasks (tasks that count for it that day), and never_miss_twice (a focus habit whose last scheduled day, missed_on, was missed and that is not done yet today).",
   schema: habitStatusSchema,
   part: 2,
   handler: async (input, ctx) => {
@@ -407,6 +408,7 @@ const habitStatus: ToolDef<typeof habitStatusSchema> = {
     if (input.area && !area) return { message: `No area called "${input.area}".` };
     const statuses = (await habitStatuses(date)).filter((h) => (!input.time_of_day || h.time_of_day === input.time_of_day) && (!area || h.area_id === area.id) && (!input.due_only || h.due) && (!input.focus_only || h.is_focus));
     if (input.focus_only) statuses.sort(bySortOrder);
+    const linked = await linkedTasks(date, date);
     const due = statuses.filter((h) => h.due && !h.skipped);
     if (due.length === 0) return { message: `No ${input.focus_only ? 'focus ' : ''}habits due ${dateEcho}.` };
     const lines = due.map((h) => `${h.name}: ${h.done ? 'done' : 'not yet'} (${h.current_streak}-day streak${h.is_focus ? `, best ${h.longest_streak}${h.never_miss_twice ? `, missed ${missedWhen(h.missed_on!, date)} so do not miss it twice` : ''}` : ''})`);
@@ -419,7 +421,7 @@ const habitStatus: ToolDef<typeof habitStatusSchema> = {
         href: '/habits',
         badges: [h.done ? 'Done' : 'Due'],
       })),
-      data: statuses,
+      data: statuses.map((h) => ({ ...h, linked_tasks: linked.get(dayKey(h.id, date)) ?? [] })),
     };
   },
 };

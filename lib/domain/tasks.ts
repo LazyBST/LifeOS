@@ -5,6 +5,7 @@ import { getProject } from './projects';
 import { getGoal } from './goals';
 import { addDays, istDate } from '@/lib/time';
 import { syncTaskReminders } from './reminders';
+import { taskChanged, tasksDeleted } from './habit-tasks';
 import { drainOutbox } from '@/lib/google/sync';
 import { dueWindow, type TaskFilters } from '@/lib/types/filters';
 import type { DateStr, Priority, Task, TaskStatus, UUID } from '@/lib/types/db';
@@ -179,6 +180,8 @@ export async function updateTask(id: UUID, patch: TaskPatch): Promise<Task> {
     await syncTaskReminders(task);
     if (task.due_at || row.due_at === null) await pushToCalendar();
   }
+  // a task that counts for a habit takes the habit's day along: every way of changing a task comes through here
+  if (row.status !== undefined || row.due_at !== undefined || row.due_date !== undefined) await taskChanged(task, row.status !== undefined);
   return task;
 }
 
@@ -221,10 +224,13 @@ export async function deleteTask(id: UUID): Promise<Task> {
   });
   // subtasks at every depth go with it, stamped identically so a restore brings back exactly those
   let level: string[] = [id];
+  const gone = [id];
   for (let depth = 0; depth < MAX_SUBTASK_DEPTH + 1 && level.length; depth++) {
     const { data: kids } = await admin().from('tasks').update({ deleted_at: now }).in('parent_task_id', level).is('deleted_at', null).select('id');
     level = (kids ?? []).map((k: { id: string }) => k.id);
+    gone.push(...level);
   }
+  await tasksDeleted(gone);
   return data as Task;
 }
 

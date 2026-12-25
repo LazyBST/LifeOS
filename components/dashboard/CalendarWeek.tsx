@@ -11,7 +11,8 @@ import { FocusStar } from '@/components/habits/FocusStar';
 import { missedWhen } from '@/lib/domain/habit-focus';
 import { HabitOrderList } from '@/components/habits/HabitOrderList';
 import { EventDialog, type DialogTarget } from './EventDialog';
-import type { WeekBlock, WeekData } from '@/lib/domain/calweek';
+import { setHideLinkedHabitsAction } from '@/app/actions/habit-tasks';
+import type { CountsFor, WeekBlock, WeekData } from '@/lib/domain/calweek';
 import { applyShow, CAL_SHOW_LABEL, type CalShow } from '@/lib/domain/calendar-view';
 import { assignColumns, blockHeights, fmtTime } from '@/lib/domain/day-layout';
 import { addDays, daysBetween, istDate, istInstant, istParts } from '@/lib/time';
@@ -35,6 +36,11 @@ const tinted = (color?: string): React.CSSProperties | undefined =>
 
 /** The one cue that tells a habit from a task: a small, faint repeat mark in front of its name. */
 const RepeatMark = () => <span aria-hidden data-testid="habit-mark" className="mr-0.5 text-[10px] opacity-50">↻</span>;
+
+/** On a task that counts for a habit that day: a small badge with the habit's name, and a tick once the habit is done. */
+function HabitBadge({ c }: { c: CountsFor }) {
+  return <span data-testid="counts-for" title={`Counts for the habit ${c.habit}${c.ticked ? ' (ticked)' : ''}`} className="ml-1 inline-block max-w-full truncate rounded-full bg-amber-500/15 px-1.5 align-middle text-[10px] font-medium leading-4 text-amber-800 no-underline dark:text-amber-200">↻ {c.habit}{c.ticked ? ' ✓' : ''}</span>;
+}
 
 /** A small, quiet tick box: hairline ring when open, soft fill with a tick when done, a dash when missed. */
 function Tick({ done, missed, skipped, onClick, label, title }: { done: boolean; missed?: boolean; skipped?: boolean; onClick: (e: React.MouseEvent) => void; label: string; title: string }) {
@@ -225,6 +231,13 @@ export function CalendarWeek({ initial = null }: { initial?: WeekData | null } =
       focus: d.focus?.map((x) => (x.id === id && x.date === date ? { ...x, ...flags, warn: x.warn && !flags.done && !flags.skipped } : x)),
     }));
   };
+
+  async function toggleHideLinked() {
+    const r = await setHideLinkedHabitsAction(data?.hideLinked === false);
+    if (!r.ok) { toast.error(r.error); return; }
+    cache.current.clear(); // other weeks were drawn with the old setting
+    await load(ws, true);
+  }
 
   /** A block was dragged (moved) or its bottom edge pulled (resized): save the new time to wherever it lives. */
   async function moveBlock(b: WeekBlock, date: string, startMin: number, endMin: number) {
@@ -434,6 +447,7 @@ export function CalendarWeek({ initial = null }: { initial?: WeekData | null } =
                     ))}
                   </div>
                 </div>
+                <button role="menuitemcheckbox" aria-checked={data?.hideLinked !== false} onClick={() => void toggleHideLinked()} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-muted" title="When a task counts for a habit that day, show only the task, with the habit's name on it"><span className="w-3 text-xs">{data?.hideLinked !== false ? '✓' : ''}</span>Linked tasks replace habits</button>
                 <a role="menuitem" href="/settings#gcal-sync" className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-muted" title="Stop syncing with Google Calendar, from today onward or entirely">Sync settings…</a>
                 <button role="menuitem" onClick={() => { setTools(false); void syncTodayNow(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-muted" title="Sync only today's events with Google Calendar, both ways">Sync today</button>
                 <button role="menuitem" onClick={() => { setTools(false); void syncNow(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-muted" title="Fetch what changed in Google Calendar since the last sync">Sync Google</button>
@@ -462,6 +476,7 @@ export function CalendarWeek({ initial = null }: { initial?: WeekData | null } =
             <div data-warn={f.warn || undefined} className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg border px-2 py-1 text-[13px] ${f.warn ? 'border-orange-400 bg-orange-50 dark:border-orange-500/60 dark:bg-orange-500/10' : 'border-border'} ${f.skipped ? 'opacity-50' : ''}`}>
               <Tick done={f.done} missed={f.missed} skipped={f.skipped} label={`${f.title}, focus: tap to change (done, missed, skipped, clear)`} title={f.done ? 'Done · tap: missed' : f.missed ? 'Missed · tap: skipped' : f.skipped ? 'Skipped · tap: clear' : 'Tap: done'} onClick={() => void cycleHabit(f.id, f.date, f.done ? 'done' : f.missed ? 'missed' : f.skipped ? 'skipped' : 'none')} />
               <button type="button" onClick={(e) => setMenu({ kind: 'habit', id: f.id, title: f.title, date: f.date, done: f.done, missed: f.missed, skipped: f.skipped, href: `/habits#habit-${f.id}`, x: e.clientX, y: e.clientY })} className={`min-w-0 flex-1 truncate text-left font-medium ${f.done ? 'line-through opacity-60' : ''}`}><FocusStar />{f.emoji ? `${f.emoji} ` : ''}{f.title}{f.time && <span className="ml-1.5 text-[11px] font-normal tabular-nums text-muted-foreground">{f.time}</span>}</button>
+              {f.tasks?.length ? <span className="max-w-full truncate text-[11px] text-muted-foreground">via {f.tasks.join(', ')}</span> : null}
               {f.warn && f.missedOn && <span className="text-[11px] font-medium text-orange-700 dark:text-orange-300">Missed {missedWhen(f.missedOn, today)}. Never miss twice.</span>}
               <span className="shrink-0 text-xs font-semibold tabular-nums text-amber-600 dark:text-amber-400" title="Current streak and best streak">🔥{f.streak} <span className="font-normal text-muted-foreground">best {f.best}</span></span>
             </div>
@@ -513,6 +528,7 @@ export function CalendarWeek({ initial = null }: { initial?: WeekData | null } =
                   <div key={`t-${u.id}`} style={tinted(u.color)} className={`flex items-center gap-1 truncate rounded border px-1.5 py-0.5 text-[12px] ${u.color ? '' : KIND.task} ${u.done ? 'line-through opacity-60' : ''}`}>
                     <Tick done={u.done} label={u.done ? `Reopen ${u.title}` : `Complete ${u.title}`} title={u.done ? 'Done · tap to reopen' : 'Mark done'} onClick={() => void toggleTask(u.id, u.done)} />
                     <Link href={u.href ?? '#'} className="min-w-0 flex-1 truncate">{u.title}</Link>
+                    {u.countsFor && <HabitBadge c={u.countsFor} />}
                   </div>
                 ))}
               </div>
@@ -630,7 +646,7 @@ function Block({ b, p, top, height, detailed, row, days, day, onMove, onEvent, o
   const noClickAfterDrag = (e: React.MouseEvent) => { if (justDragged.current) { e.preventDefault(); e.stopPropagation(); } };
   const label = (
     <>
-      <span className="font-semibold">{b.event?.recurring ? '↻ ' : ''}{b.kind === 'habit' && (b.habit?.focus ? <FocusStar className="mr-0.5" /> : <RepeatMark />)}{b.habit?.emoji ? `${b.habit.emoji} ` : ''}{b.title}</span>
+      <span className="font-semibold">{b.event?.recurring ? '↻ ' : ''}{b.kind === 'habit' && (b.habit?.focus ? <FocusStar className="mr-0.5" /> : <RepeatMark />)}{b.habit?.emoji ? `${b.habit.emoji} ` : ''}{b.title}</span>{b.countsFor && <HabitBadge c={b.countsFor} />}
       {(detailed || shownH >= 40) && <span className="block text-[11px] opacity-70">{range}{b.kind === 'task' ? ' · task' : b.kind === 'habit' ? ' · habit' : ''}</span>}
     </>
   );

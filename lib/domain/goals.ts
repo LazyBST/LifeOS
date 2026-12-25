@@ -1,4 +1,5 @@
 import 'server-only';
+import { tasksDeleted } from './habit-tasks';
 import { admin } from '@/lib/supabase/admin';
 import { areaByName } from './areas';
 import type { DateStr, EntityStatus, Goal, Priority, UUID } from '@/lib/types/db';
@@ -82,7 +83,8 @@ export async function deleteGoal(id: UUID): Promise<Goal> {
     .single();
   if (error) throw new Error(`goal_delete: ${error.message}`);
   await admin().from('projects').update({ deleted_at: now }).eq('goal_id', id).is('deleted_at', null);
-  await admin().from('tasks').update({ deleted_at: now }).eq('goal_id', id).is('deleted_at', null);
+  const { data: gone } = await admin().from('tasks').update({ deleted_at: now }).eq('goal_id', id).is('deleted_at', null).select('id');
+  await tasksDeleted(((gone ?? []) as { id: string }[]).map((t) => t.id));
   return data as Goal;
 }
 

@@ -8,7 +8,8 @@ import { admin } from '@/lib/supabase/admin';
 import { addDays, istDate, istInstant, istParts } from '@/lib/time';
 import { updateTask } from '@/lib/domain/tasks';
 import { updatePrimaryEvent } from '@/lib/google/events';
-import { habitDayTimes, habitStatuses, setHabitDayTime } from '@/lib/domain/habits';
+import { linkedTasks } from '@/lib/domain/habit-tasks';
+import { habitDayTimes, habitStatuses, listHabits, setHabitDayTime } from '@/lib/domain/habits';
 import { rowToInput, type CacheRow } from '@/lib/google/events-math';
 import type { Task } from '@/lib/types/db';
 
@@ -29,7 +30,7 @@ const rangeSchema = z.object({
 const scheduleRange: ToolDef<typeof rangeSchema> = {
   name: 'schedule_range',
   description:
-    'Everything scheduled over one or more days: tasks (with time, length, status and when they were completed) and calendar events. ' +
+    'Everything scheduled over one or more days: tasks (with time, length, status, when they were completed, and counts_for: the habit they count for that day) and calendar events. ' +
     'Use it for a morning briefing, to find free time, and to look back at a pattern (for example query "sleep" over the last 7 days to see when sleep tasks were done). Times are India time.',
   schema: rangeSchema,
   part: 2,
@@ -49,10 +50,15 @@ const scheduleRange: ToolDef<typeof rangeSchema> = {
     const seen = new Set<string>();
     const rows = [...(tasks.data ?? []), ...(done.data ?? [])].filter((t: { id: string }) => (seen.has(t.id) ? false : (seen.add(t.id), true)));
     const keep = (title: string | null) => !q || (title ?? '').toLowerCase().includes(q);
+    // which habit each task counts for on its day
+    const linked = await linkedTasks(input.from, to);
+    const habitName = new Map((linked.size ? await listHabits(true) : []).map((h) => [h.id, h.name]));
+    const countsFor = new Map([...linked].flatMap(([key, ts]) => { const [habitId, date] = key.split('|'); return ts.map((t) => [t.id, { habit_id: habitId, habit: habitName.get(habitId) ?? null, date }] as const); }));
     const taskOut = rows.filter((t: { title: string }) => keep(t.title)).map((t: Pick<Task, 'id' | 'title' | 'status' | 'priority' | 'due_date' | 'due_at' | 'duration_min' | 'completed_at'>) => ({
       id: t.id, title: t.title, status: t.status, priority: t.priority,
       date: t.due_at ? istDate(new Date(t.due_at)) : t.due_date, time: t.due_at ? hm(t.due_at) : null, minutes: t.duration_min,
       completed: t.completed_at ? `${istDate(new Date(t.completed_at))} ${hm(t.completed_at)}` : null,
+      ...(countsFor.has(t.id) ? { counts_for: countsFor.get(t.id) } : {}),
     })).sort((a, b) => `${a.date ?? ''} ${a.time ?? '99:99'}`.localeCompare(`${b.date ?? ''} ${b.time ?? '99:99'}`));
     const eventOut = ((events.data ?? []) as Pick<CacheRow, 'google_event_id' | 'summary' | 'starts_at' | 'ends_at' | 'all_day' | 'can_edit'>[]).filter((e) => keep(e.summary)).map((e) => ({
       id: e.google_event_id, title: e.summary, date: istDate(new Date(e.starts_at)), allDay: e.all_day,

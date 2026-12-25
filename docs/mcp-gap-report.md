@@ -3,7 +3,7 @@
 ## Before this work
 The connector exposed 26 tools: reading and search, create and update for goals, projects, tasks, habits, reminders, the top 3, a day shift, and undo. There was no way to skip or miss a habit, move one item to an exact time, edit an event, bulk-edit, see progress rollups, or touch money at all, and `task_delete` was exposed.
 
-## Added (121 tools in total, see [mcp-tools.md](mcp-tools.md))
+## Added (123 tools in total, see [mcp-tools.md](mcp-tools.md))
 - **Habits:** skip, miss, bulk update, move one occurrence, history with streaks, unarchive, filters on `habit_status`.
 - **Tasks:** move/detach, schedule in one call, bulk update and complete (preview first), reorder, subtree view, duplicate, add a note, richer `task_list` (tag, date range, no project/goal, parent, text, sort, paging), complete the parent with its last subtask.
 - **Projects and goals:** lists with progress, full views, pause/drop/complete/reopen (never delete), move, merge, habit links.

@@ -13,7 +13,7 @@ export const MCP_TOOLS = new Set([
   'habit_status', 'habit_checkin', 'habit_create', 'habit_update', 'journal_get',
   'reminder_create', 'reminder_list', 'reminder_cancel', 'top3_get', 'top3_set', 'top3_toggle',
   'schedule_range', 'schedule_shift', 'undo_last',
-  'habit_skip', 'habit_miss', 'habit_bulk_update', 'habit_reschedule_instance', 'habit_unarchive', 'habit_history', 'habit_reorder',
+  'habit_skip', 'habit_miss', 'habit_bulk_update', 'habit_reschedule_instance', 'habit_unarchive', 'habit_history', 'habit_reorder', 'habit_link_task', 'habit_unlink_task',
   'task_move', 'task_schedule', 'task_bulk_update', 'task_bulk_complete', 'task_reorder', 'task_tree', 'task_duplicate', 'task_add_note',
   'project_list', 'project_get_full', 'project_pause', 'project_drop', 'project_reopen', 'project_complete', 'project_move', 'project_merge',
   'goal_list', 'goal_get_full', 'goal_complete', 'goal_reopen', 'goal_drop', 'goal_link_habit', 'goal_unlink_habit', 'habit_link', 'habit_unlink',

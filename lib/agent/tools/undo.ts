@@ -13,6 +13,8 @@ import { deletePrimaryEvent, updatePrimaryEvent } from '@/lib/google/events';
 import type { Inverse } from './kit';
 import { getRun, saveRun } from '@/lib/domain/pomodoro';
 import { setBudget } from '@/lib/domain/budgeting';
+import { restoreEffects } from '@/lib/domain/habit-tasks';
+import type { HabitEffect } from '@/lib/domain/habit-effects';
 import { setNotes } from '@/lib/domain/notes';
 import { archiveHabit, linkHabit, reorderHabits, unlinkHabit, updateHabit, type HabitPatch } from '@/lib/domain/habits';
 import { writeJournal } from '@/lib/domain/journal';
@@ -100,6 +102,14 @@ async function runInverse(ops: Inverse[]): Promise<number> {
 }
 
 export async function reverseOne(action: AgentAction): Promise<string> {
+  const text = await reverseTool(action);
+  const effects = (action.after as { habit_effects?: HabitEffect[] } | null)?.habit_effects;
+  if (!effects?.length) return text;
+  await restoreEffects(effects);
+  return `${text}, and the habit that went with it`;
+}
+
+async function reverseTool(action: AgentAction): Promise<string> {
   const inv = (action.before as { inverse?: Inverse[] } | null)?.inverse;
   if (Array.isArray(inv)) return `Undid ${action.tool}: put back ${await runInverse(inv)} change(s)`;
   switch (action.tool) {
