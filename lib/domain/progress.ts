@@ -103,8 +103,9 @@ export function habitStreak(args: {
     if (v === -2) continue;
     if (!due(d)) { if (met(d)) current += 1; continue; }
     if (met(d)) current += 1;
-    // today not yet checked in does not break a streak that is otherwise alive
-    else if (i === 0 && v === undefined) continue; // an explicit miss (-1) today does break it
+    // today is still open until the day ends: no entry yet, set back to not done (0) or only part of the target does not
+    // break a streak. Only marking today missed by hand (-1) does.
+    else if (i === 0 && (v === undefined || v >= 0)) continue;
     else break;
   }
 

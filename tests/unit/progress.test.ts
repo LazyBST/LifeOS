@@ -190,3 +190,14 @@ describe('habitStreak with skipped and moved days', () => {
     expect(habitStreak({ ...base, checkins: { '2026-10-24': 1, '2026-10-22': 1 } }).current).toBe(2);
   });
 });
+
+describe('today does not break a streak until it ends', () => {
+  const days = (today?: number, target = 1) => habitStreak({ today: '2026-12-25', daysOfWeek: null, target, checkins: { '2026-12-22': target, '2026-12-23': target, '2026-12-24': target, ...(today === undefined ? {} : { '2026-12-25': today }) } }).current;
+  it('nothing entered, set back to not done, or part of the target: still 3; done: 4', () => {
+    expect([days(), days(0), days(4, 7), days(1)]).toEqual([3, 3, 3, 4]);
+  });
+  it('marked missed by hand does break it, and so does a past day set back to not done', () => {
+    expect(days(-1)).toBe(0);
+    expect(habitStreak({ today: '2026-12-25', daysOfWeek: null, target: 1, checkins: { '2026-12-23': 1, '2026-12-24': 0 } }).current).toBe(0);
+  });
+});
