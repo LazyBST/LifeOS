@@ -69,6 +69,10 @@ describe('reset to the default layout', () => {
     expect(out[0]).toMatchObject({ id: 'because' });
     expect(pageLines(out).filter((l) => !l.includes('▦')).map((l) => l.trim())).toEqual(['because', 'intro', 'toggle', 'kept', 'under']);
   });
+  it('never drops a block this version does not know, nor a divider or a table', () => {
+    const page: PageBlock[] = [{ id: 'f', type: 'futureChart', props: { a: 1 }, children: [] }, { id: 'd', type: 'divider', children: [] }, { id: 't', type: 'table', content: { type: 'tableContent', rows: [] }, children: [] }];
+    expect(types(resetPage(page, A)).slice(7)).toEqual(['futureChart', 'divider', 'table', 'paragraph']);
+  });
 });
 
 it('page lines read text, tables and widgets', () => {

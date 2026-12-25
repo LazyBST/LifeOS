@@ -170,6 +170,13 @@ export function useTaskViewState(opts: {
     if (restoredReady) refetch();
   }, [refetch, restoredReady]);
 
+  // on a page with widgets: read again when one of them changed something, and tell them when this list did
+  useEffect(() => {
+    window.addEventListener('lifeos:widgets-changed', refetch);
+    return () => window.removeEventListener('lifeos:widgets-changed', refetch);
+  }, [refetch]);
+  const saved = useCallback(() => { window.dispatchEvent(new Event('lifeos:board-changed')); refetch(); }, [refetch]);
+
   const patchLocal = useCallback((id: string, patch: Partial<TaskListItem>) => {
     setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)));
   }, []);
@@ -210,10 +217,10 @@ export function useTaskViewState(opts: {
       setTasks((prev) => [...prev, optimistic]);
       const res = await createTaskAction(input);
       if (res.ok) window.dispatchEvent(new Event('lifeos:changed'));
-      refetch();
+      saved();
       return res;
     },
-    [refetch],
+    [saved],
   );
 
   const updateTask = useCallback(
@@ -221,10 +228,10 @@ export function useTaskViewState(opts: {
       patchLocal(id, patch as Partial<TaskListItem>);
       const res = await updateTaskAction(id, patch);
       if (res.ok) window.dispatchEvent(new Event('lifeos:changed'));
-      refetch();
+      saved();
       return res;
     },
-    [patchLocal, refetch],
+    [patchLocal, saved],
   );
 
   const completeTask = useCallback(
@@ -232,20 +239,20 @@ export function useTaskViewState(opts: {
       patchLocal(id, { status: 'done', completed_at: new Date().toISOString() });
       const res = await completeTaskAction(id);
       if (res.ok) window.dispatchEvent(new Event('lifeos:changed'));
-      refetch();
+      saved();
       return res;
     },
-    [patchLocal, refetch],
+    [patchLocal, saved],
   );
 
   const reopenTask = useCallback(
     async (id: string) => {
       patchLocal(id, { status: 'todo', completed_at: null });
       const res = await reopenTaskAction(id);
-      refetch();
+      saved();
       return res;
     },
-    [patchLocal, refetch],
+    [patchLocal, saved],
   );
 
   const deleteTask = useCallback(
@@ -258,23 +265,23 @@ export function useTaskViewState(opts: {
       else {
         toast.success(`Deleted “${gone?.title ?? 'task'}”`, {
           duration: 8000,
-          action: { label: 'Undo', onClick: async () => { await restoreTaskAction(id); refetch(); } },
+          action: { label: 'Undo', onClick: async () => { await restoreTaskAction(id); saved(); } },
         });
       }
-      refetch();
+      saved();
       return res;
     },
-    [refetch],
+    [saved],
   );
 
   const moveTask = useCallback(
     async (id: string, status: TaskStatus, sortOrder?: number) => {
       patchLocal(id, { status, ...(sortOrder !== undefined ? { sort_order: sortOrder } : {}) });
       const res = await moveTaskAction(id, status, sortOrder);
-      refetch();
+      saved();
       return res;
     },
-    [patchLocal, refetch],
+    [patchLocal, saved],
   );
 
   const setPreset = useCallback((preset: TaskViewState['preset']) => {

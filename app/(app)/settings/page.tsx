@@ -4,6 +4,8 @@ import { PushSetup } from '@/components/settings/PushSetup';
 import { GoogleConnect } from '@/components/settings/GoogleConnect';
 import { GoogleSyncNow } from '@/components/settings/GoogleSyncNow';
 import { GoogleCalendarSync } from '@/components/settings/GoogleCalendarSync';
+import { AreaPagesSwitch } from '@/components/settings/AreaPagesSwitch';
+import { areaPagesOn } from '@/lib/domain/page-docs';
 import { getSyncMode } from '@/lib/google/sync-mode';
 import { istDate } from '@/lib/time';
 import { getConfig } from '@/lib/domain/config';
@@ -126,6 +128,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       <section className="rounded-xl border border-border bg-card p-3">
         <h2 className="mb-2 text-sm font-semibold">Times</h2>
         <SettingsForm config={config} />
+      </section>
+
+      <section className="rounded-xl border border-border bg-card p-3">
+        <h2 className="mb-2 text-sm font-semibold">Area pages</h2>
+        <AreaPagesSwitch initial={await areaPagesOn()} />
       </section>
 
       <section className="rounded-xl border border-border bg-card p-3">

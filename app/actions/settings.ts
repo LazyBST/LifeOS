@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { requireUser } from '@/lib/auth';
 import { admin } from '@/lib/supabase/admin';
 import { updateConfig } from '@/lib/domain/config';
+import { setAreaPages } from '@/lib/domain/page-docs';
 import { notify } from '@/lib/notify';
 import { type ActionResult, run } from './_result';
 import type { Account, AppConfig, Category, PushSubscriptionRow } from '@/lib/types/db';
@@ -29,6 +30,16 @@ export async function updateTimesAction(input: TimesInput): Promise<ActionResult
     const cfg = await updateConfig(patch);
     revalidatePath('/settings');
     return cfg;
+  });
+}
+
+/** The Notion-like area pages. Off brings the old pages back; what was written stays stored. */
+export async function setAreaPagesAction(on: boolean): Promise<ActionResult<null>> {
+  return run(async () => {
+    await requireUser();
+    await setAreaPages(on === true);
+    revalidatePath('/', 'layout');
+    return null;
   });
 }
 

@@ -52,7 +52,8 @@ const inlineText = (c: unknown): string => {
   }
   return '';
 };
-const isEmptyText = (b: PageBlock) => !isWidget(b.type) && b.type !== PLACEHOLDER && b.type !== 'divider' && !inlineText(b.content).trim() && !b.children?.length;
+/** only a blank line counts as nothing; a block this version does not know never does */
+const isBlankLine = (b: PageBlock) => b.type === 'paragraph' && !inlineText(b.content).trim() && !b.children?.length;
 
 /** One line per block, for showing two versions side by side. */
 export function pageLines(blocks: PageBlock[], depth = 0): string[] {
@@ -136,7 +137,7 @@ export function checkPage(input: unknown): PageBlock[] {
 export function resetPage(blocks: PageBlock[], areaId: string): PageBlock[] {
   // widgets go, but text nested inside or under one stays
   const textOnly = (list: PageBlock[]): PageBlock[] => list.flatMap((b) => (isWidget(b.type) ? textOnly(b.children ?? []) : [{ ...b, children: textOnly(b.children ?? []) }]));
-  const text = textOnly(blocks).filter((b) => !isEmptyText(b));
+  const text = textOnly(blocks).filter((b) => !isBlankLine(b) && !(b.type === WHY && !inlineText(b.content).trim() && !b.children?.length));
   const why = text.find((b) => b.type === WHY);
   const fresh = defaultPage(areaId);
   return [why ?? fresh[0], ...fresh.slice(1, -1), ...text.filter((b) => b !== why), fresh.at(-1)!];
