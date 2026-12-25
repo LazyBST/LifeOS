@@ -1,6 +1,7 @@
 import 'server-only';
 import { checkinsBetween, habitDueOn, habitStatuses, type HabitStatus } from './habits';
 import { addDays, istDate } from '@/lib/time';
+import { weekStart } from './lifecal-math';
 import type { HabitRowData } from '@/components/habits/HabitRow';
 
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -26,6 +27,12 @@ export function toRow(s: HabitStatus, met: Map<string, number>, today: string): 
       return { date, due: habitDueOn(s, date) || done, done, missed: v === -1, skipped: v === -2 };
     }),
   };
+}
+
+/** "2 of 5": days ticked since Monday, out of the days it is scheduled this whole week. */
+export function weekCount(h: Pick<HabitStatus, 'days_of_week'>, week: { date: string; done: boolean }[], today: string): string {
+  const monday = weekStart(today);
+  return `${week.filter((d) => d.date >= monday && d.done).length} of ${Array.from({ length: 7 }, (_, i) => addDays(monday, i)).filter((d) => habitDueOn(h, d)).length}`;
 }
 
 export async function loadHabitRows(): Promise<{ statuses: HabitStatus[]; rows: Map<string, HabitRowData>; today: string }> {

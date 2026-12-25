@@ -96,11 +96,11 @@ export async function listTasksAction(filters: TaskFilters): Promise<ActionResul
   });
 }
 
-export async function createTaskAction(input: TaskInput): Promise<ActionResult<Task>> {
+export async function createTaskAction(input: TaskInput, opts?: SaveOptions): Promise<ActionResult<Task>> {
   return run(async () => {
     await requireUser();
     const task = await createTask(input);
-    revalidatePath('/', 'layout');
+    refresh(opts);
     return task;
   });
 }
