@@ -154,11 +154,12 @@ export async function moveTaskAction(
   id: string,
   status: TaskStatus,
   sortOrder?: number,
+  opts?: SaveOptions,
 ): Promise<ActionResult<Task>> {
   return run(async () => {
     await requireUser();
     const task = await moveTask(id, status, sortOrder);
-    revalidatePath('/', 'layout');
+    refresh(opts);
     return task;
   });
 }

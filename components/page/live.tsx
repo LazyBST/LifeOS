@@ -3,15 +3,16 @@
 // others. It sits outside the editor, because the editor throws a widget away and draws it again whenever it moves.
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { toast } from 'sonner';
-import { completeTaskAction, createTaskAction, updateTaskAction } from '@/app/actions/tasks';
+import { completeTaskAction, createTaskAction, moveTaskAction, updateTaskAction } from '@/app/actions/tasks';
+import { updateProjectAction } from '@/app/actions/projects';
 import { setHabitDayAction } from '@/app/actions/habits';
-import type { AreaData, WHabit, WTask } from '@/lib/page/widget-data';
+import type { AreaData, WHabit, WProject, WTask } from '@/lib/page/widget-data';
 
 const QUIET = { quiet: true };
 /** Sent when a widget changed something, for the parts of the app that load their own data (the board, the calendar). */
 export const WIDGETS_CHANGED = 'lifeos:widgets-changed';
-export type Snapshot = { data: AreaData | null; error: string | null; /** ticked here since the page was opened: they stay in view, struck through, and can be unticked */ ticked: ReadonlyMap<string, WTask>; /** added here: always shown, however long the list */ added: ReadonlySet<string> };
-const EMPTY: Snapshot = { data: null, error: null, ticked: new Map(), added: new Set() };
+export type Snapshot = { data: AreaData | null; error: string | null; /** ticked here since the page was opened: they stay in view, struck through, and can be unticked */ ticked: ReadonlyMap<string, WTask>; /** added here: always shown, however long the list */ added: ReadonlySet<string>; /** projects given another status here: always shown, whatever the filter */ moved: ReadonlySet<string> };
+const EMPTY: Snapshot = { data: null, error: null, ticked: new Map(), added: new Set(), moved: new Set() };
 
 export class LiveStore {
   private snaps = new Map<string, Snapshot>();
@@ -60,6 +61,27 @@ export class LiveStore {
   };
   /** Back to the status it had, which also takes back a habit tick this task made. */
   untick = (area: string, t: WTask) => { this.mark(area, t, false); return this.change(() => updateTaskAction(t.id, { status: t.status }, QUIET), () => this.mark(area, t, true)); };
+  private showTask(area: string, id: string, next: Partial<WTask>) { const d = this.get(area).data; if (d?.tasks.ok) this.set(area, { data: { ...d, tasks: { ok: true, data: d.tasks.data.map((x) => (x.id === id ? { ...x, ...next } : x)) } } }); }
+  /** A card dropped in another open column, or at another place in its own. `t` is the task as it was. */
+  moveTask = async (area: string, t: WTask, status: string, order: number | undefined, label: string, undoing = false): Promise<void> => {
+    const wasDone = this.get(area).ticked.has(t.id), here = { status: t.status, sort_order: t.sort_order };
+    if (wasDone) { // finished here, so the open tasks may no longer list it
+      const d = this.get(area).data;
+      if (d?.tasks.ok && !d.tasks.data.some((x) => x.id === t.id)) this.set(area, { data: { ...d, tasks: { ok: true, data: [...d.tasks.data, t] } } });
+      this.mark(area, t, false);
+    }
+    this.showTask(area, t.id, { status, ...(order === undefined ? {} : { sort_order: order }) });
+    const ok = await this.change(() => moveTaskAction(t.id, status, order, QUIET), () => { this.showTask(area, t.id, here); if (wasDone) this.mark(area, t, true); });
+    if (!ok || undoing || (status === t.status && !wasDone)) return; // putting cards in another order needs no message
+    toast.success(`${t.title}: ${label}`, { duration: 8000, action: { label: 'Undo', onClick: () => void (wasDone ? this.tick(area, t) : this.moveTask(area, { ...t, status, sort_order: order ?? t.sort_order }, t.status, t.sort_order, '', true)) } });
+  };
+  moveProject = async (area: string, p: WProject, status: string, label: string, undoing = false): Promise<void> => {
+    const show = (s: string) => { const d = this.get(area).data; if (d?.projects.ok) this.set(area, { data: { ...d, projects: { ok: true, data: d.projects.data.map((x) => (x.id === p.id ? { ...x, status: s } : x)) } } }); };
+    this.set(area, { moved: new Set(this.get(area).moved).add(p.id) });
+    show(status);
+    const ok = await this.change(() => updateProjectAction(p.id, { status }, QUIET), () => show(p.status));
+    if (ok && !undoing) toast.success(`${p.title}: ${label}`, { duration: 8000, action: { label: 'Undo', onClick: () => void this.moveProject(area, { ...p, status }, p.status, '', true) } });
+  };
   add = (area: string, title: string, due_date: string | null) => this.change(async () => {
     const r = await createTaskAction({ title, area_id: area, due_date }, QUIET);
     if (r.ok) this.set(area, { added: new Set(this.get(area).added).add(r.data.id) });

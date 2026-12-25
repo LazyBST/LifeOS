@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { ChevronRight, Plus } from 'lucide-react';
+import { ChevronRight, Columns3, List, Plus } from 'lucide-react';
 import { AddGoal } from '@/components/entity/AddGoal';
 import { ProgressBar } from '@/components/entity/ProgressBar';
 import { FocusStar } from '@/components/habits/FocusStar';
@@ -16,6 +16,7 @@ import { WIDGETS, type WidgetSettings, type WidgetType } from '@/lib/page/doc';
 import { filterByStatus, habitsFor, nextSteps, slipped, tasksFor, when, type AreaData, type Part, type Step, type WGoal, type WHabit, type WTask } from '@/lib/page/widget-data';
 import { useLive, type Snapshot } from '../live';
 import { Empty, Loading, More, Problem, WidgetBoundary, WidgetFrame, useShown, type WidgetActions } from '../WidgetFrame';
+import { ProjectsBoard, TasksBoard } from './Boards';
 import { TaskLine, Tick } from './TaskLine';
 
 const ProgressChart = dynamic(() => import('@/components/entity/ProgressChart'), { ssr: false, loading: Loading });
@@ -41,9 +42,11 @@ function Tasks({ settings }: BodyProps) {
         const day = settings.filter === 'today' ? today : settings.filter === 'upcoming' ? addDays(today, 1) : null;
         return (
           <>
-            {!list.length && <Empty>{settings.filter === 'all' ? 'No open tasks.' : `Nothing under “${WIDGETS.lifeTasks.filters![settings.filter]}”.`}</Empty>}
+            {!list.length && settings.view !== 'board' && <Empty>{settings.filter === 'all' ? 'No open tasks.' : `Nothing under “${WIDGETS.lifeTasks.filters![settings.filter]}”.`}</Empty>}
+            {settings.view === 'board' ? <TasksBoard tasks={list} ticked={snap.ticked} limit={settings.limit} area={settings.areaId} live={live} today={today} /> : <>
             {list.filter((t, i) => i < shown || snap.added.has(t.id)).map((t) => { const done = snap.ticked.has(t.id); return <TaskLine key={t.id} task={t} done={done} today={today} onTick={() => void (done ? live.untick(settings.areaId, t) : live.tick(settings.areaId, t))} />; })}
             <More total={list.length} shown={shown + list.slice(shown).filter((t) => snap.added.has(t.id)).length} onMore={more} />
+            </>}
             {settings.filter !== 'overdue' && <AddTask hint={settings.filter === 'today' ? 'Add a task for today' : settings.filter === 'upcoming' ? 'Add a task for tomorrow' : 'Add a task'} onAdd={(title) => live.add(settings.areaId, title, day)} />}
           </>
         );
@@ -152,6 +155,7 @@ function Projects({ settings }: BodyProps) {
   return (
     <With snap={snap} pick={(d) => d.projects} retry={live.reload}>
       {(all) => {
+        if (settings.view === 'board') return <ProjectsBoard projects={all} moved={snap.moved} filter={settings.filter} limit={settings.limit} area={settings.areaId} live={live} />;
         const list = filterByStatus(all, settings.filter);
         return (
           <>
@@ -259,11 +263,16 @@ function countFor(type: WidgetType, s: WidgetSettings, { data, ticked }: Snapsho
   return null;
 }
 
+function ViewSwitch({ board, onChange }: { board: boolean; onChange: (board: boolean) => void }) {
+  const one = (on: boolean, label: string, Icon: typeof List, to: boolean) => <button type="button" onClick={() => onChange(to)} aria-pressed={on} aria-label={label} title={label} className={`flex size-7 items-center justify-center rounded-[5px] [@media(pointer:coarse)]:h-9 [@media(pointer:coarse)]:w-10 ${on ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}><Icon className="size-3.5" /></button>;
+  return <span role="group" aria-label="View" className="flex shrink-0 rounded-md bg-muted p-0.5">{one(!board, 'List', List, false)}{one(board, 'Board', Columns3, true)}</span>;
+}
+
 export function Widget({ type, settings, onSettings, actions }: { type: WidgetType; settings: WidgetSettings; onSettings: (patch: Partial<WidgetSettings>) => void; actions: WidgetActions }) {
-  const { data, error, ticked, added } = useLive(settings.areaId), snap = { data, error, ticked, added };
+  const { data, error, ticked, added, moved } = useLive(settings.areaId), snap = { data, error, ticked, added, moved };
   const Body = BODY[type];
   return (
-    <WidgetFrame type={type} settings={settings} onSettings={onSettings} actions={actions} count={countFor(type, settings, snap)}>
+    <WidgetFrame type={type} settings={settings} onSettings={onSettings} actions={actions} count={countFor(type, settings, snap)} extra={WIDGETS[type].views && <ViewSwitch board={settings.view === 'board'} onChange={(board) => onSettings({ view: board ? 'board' : 'list' })} />}>
       <WidgetBoundary name={WIDGETS[type].title}><Body settings={settings} /></WidgetBoundary>
     </WidgetFrame>
   );

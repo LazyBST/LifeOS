@@ -15,12 +15,12 @@ export const WHY = 'lifeWhy';
 export const PLACEHOLDER = 'lifeUnknown';
 
 export type WidgetType = 'lifeNext' | 'lifeGoals' | 'lifeProjects' | 'lifeTasks' | 'lifeHabits' | 'lifeOverdue' | 'lifeProgress' | 'lifeBoard';
-export type WidgetDef = { title: string; hint: string; filters?: Record<string, string>; filter: string; limit: number; collapsed: boolean; /** has a "how many to show" setting */ counted: boolean; aliases: string[] };
+export type WidgetDef = { title: string; hint: string; filters?: Record<string, string>; filter: string; limit: number; collapsed: boolean; /** has a "how many to show" setting */ counted: boolean; /** can be shown as a list or a board */ views?: true; aliases: string[] };
 export const WIDGETS: Record<WidgetType, WidgetDef> = {
   lifeNext: { title: 'Next step', hint: 'The one task to do next', filter: '', limit: 1, collapsed: false, counted: false, aliases: ['next', 'do', 'focus'] },
   lifeGoals: { title: 'Goals', hint: 'Goals with their progress and projects', filters: { open: 'Active and paused', active: 'Active', paused: 'Paused', all: 'All' }, filter: 'open', limit: 10, collapsed: false, counted: true, aliases: ['goal'] },
-  lifeProjects: { title: 'Projects', hint: 'Projects in this area', filters: { active: 'Active', paused: 'Paused', all: 'All' }, filter: 'active', limit: 10, collapsed: false, counted: true, aliases: ['project'] },
-  lifeTasks: { title: 'Tasks', hint: 'Open tasks to tick, add and open', filters: { all: 'All', today: 'Today', upcoming: 'Upcoming', overdue: 'Overdue', nodate: 'No date' }, filter: 'all', limit: 10, collapsed: false, counted: true, aliases: ['task', 'todo', 'to-do', 'list'] },
+  lifeProjects: { title: 'Projects', hint: 'Projects in this area', filters: { active: 'Active', paused: 'Paused', all: 'All' }, filter: 'active', limit: 10, collapsed: false, counted: true, views: true, aliases: ['project'] },
+  lifeTasks: { title: 'Tasks', hint: 'Open tasks to tick, add and open', filters: { all: 'All', today: 'Today', upcoming: 'Upcoming', overdue: 'Overdue', nodate: 'No date' }, filter: 'all', limit: 10, collapsed: false, counted: true, views: true, aliases: ['task', 'todo', 'to-do', 'list'] },
   lifeHabits: { title: 'Habits', hint: 'Today’s ticks, streaks and this week', filters: { today: 'Due today', focus: 'Focus habits', all: 'All' }, filter: 'today', limit: 10, collapsed: false, counted: true, aliases: ['habit', 'streak'] },
   lifeOverdue: { title: 'Overdue and missed', hint: 'A folded count of what slipped', filter: '', limit: 10, collapsed: true, counted: true, aliases: ['overdue', 'missed', 'late'] },
   lifeProgress: { title: 'Progress', hint: 'Overall progress and the goals chart', filter: '', limit: 10, collapsed: false, counted: false, aliases: ['progress', 'chart'] },
@@ -33,7 +33,7 @@ export const LIMITS = [5, 10, 20, 50];
 export const COLOURS = ['default', 'gray', 'brown', 'red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink'] as const;
 export type Colour = (typeof COLOURS)[number];
 
-export type WidgetSettings = { areaId: string; filter: string; limit: number; collapsed: boolean; /** absent on pages saved before colours existed */ backgroundColor?: string };
+export type WidgetSettings = { areaId: string; filter: string; limit: number; collapsed: boolean; /** absent on pages saved before colours existed */ backgroundColor?: string; /** 'list' or 'board'; absent means list */ view?: string };
 export function widgetBlock(type: WidgetType, areaId: string, over: Partial<WidgetSettings> = {}): PageBlock {
   const d = WIDGETS[type];
   return { id: crypto.randomUUID(), type, props: { areaId, filter: d.filter, limit: d.limit, collapsed: d.collapsed, ...over }, children: [] };
@@ -131,6 +131,7 @@ export function checkPage(input: unknown): PageBlock[] {
         collapsed: typeof p.collapsed === 'boolean' ? p.collapsed : d.collapsed,
         // kept only when the page has it, so an older page is stored just as it was
         ...(p.backgroundColor === undefined ? {} : { backgroundColor: COLOURS.includes(p.backgroundColor as Colour) ? p.backgroundColor : 'default' }),
+        ...(p.view === undefined || !d.views ? {} : { view: p.view === 'board' ? 'board' : 'list' }),
       } };
     });
   };

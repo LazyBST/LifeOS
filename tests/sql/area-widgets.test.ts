@@ -13,7 +13,8 @@ vi.mock('@/lib/google/habit-sync', () => ({ pushHabitCheckin: vi.fn(async () => 
 vi.mock('@/lib/google/auth', () => ({ isGoogleConnected: async () => false }));
 vi.mock('@/lib/domain/reminders', async (o) => ({ ...(await o<object>()), syncTaskReminders: async () => undefined }));
 
-import { completeTaskAction, createTaskAction, updateTaskAction } from '@/app/actions/tasks';
+import { completeTaskAction, createTaskAction, moveTaskAction, updateTaskAction } from '@/app/actions/tasks';
+import { updateProjectAction } from '@/app/actions/projects';
 import { areaWidgets } from '@/lib/domain/area-widgets';
 import { linkTaskToHabit } from '@/lib/domain/habit-tasks';
 import { openPage, savePage } from '@/lib/domain/page-docs';
@@ -86,6 +87,22 @@ describe('ticking a task in a widget', () => {
     const now = await everything();
     expect({ ...now, tasks: null }).toEqual({ ...before, tasks: null });
     expect((await rows(db, `select status, completed_at from tasks where id = '${id.task}'`))[0]).toEqual({ status: 'doing', completed_at: null });
+  });
+  it('a card moved out of Done on the board takes the habit tick back; other moves leave the habit alone', async () => {
+    await linkTaskToHabit({ habitId: id.habit, taskId: id.task });
+    const mark = async () => get((await areaWidgets(area)).habits)[0].mark;
+    await moveTaskAction(id.task, 'review', 5, { quiet: true }); expect(await mark()).toBe('none');
+    await completeTaskAction(id.task, { quiet: true }); expect(await mark()).toBe('done');
+    await moveTaskAction(id.task, 'doing', undefined, { quiet: true }); expect(await mark()).toBe('none');
+    expect((await rows(db, `select status, sort_order::float o from tasks where id = '${id.task}'`))[0]).toEqual({ status: 'doing', o: 5 });
+  });
+  it('a project moved on the board and back is as it was; its tasks are not touched', async () => {
+    const before = await everything();
+    await updateProjectAction(id.project, { status: 'done' }, { quiet: true });
+    expect((await rows(db, `select status, completed_on::text c from projects where id = '${id.project}'`))[0]).toEqual({ status: 'done', c: expect.any(String) });
+    await updateProjectAction(id.project, { status: 'active' }, { quiet: true });
+    expect((await rows(db, `select status, completed_on from projects where id = '${id.project}'`))[0]).toEqual({ status: 'active', completed_on: null });
+    expect({ ...(await everything()), projects: null }).toEqual({ ...before, projects: null });
   });
   it('is not added to the assistant’s undo list', async () => {
     await completeTaskAction(id.task, { quiet: true });

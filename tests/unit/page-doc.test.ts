@@ -32,6 +32,10 @@ describe('checking a page', () => {
     expect(w({ backgroundColor: 'url(x)' })).toMatchObject({ backgroundColor: 'default' });
     expect(w({})).not.toHaveProperty('backgroundColor');
   });
+  it('the board view is kept for Tasks and Projects only', () => {
+    const w = (type: 'lifeTasks' | 'lifeHabits', view: string) => checkPage([{ ...widgetBlock(type, A), props: { ...widgetBlock(type, A).props, view } }])[0].props?.view;
+    expect(w('lifeTasks', 'board')).toBe('board'); expect(w('lifeTasks', 'x')).toBe('list'); expect(w('lifeHabits', 'board')).toBeUndefined();
+  });
   it('bad settings fall back; bad shapes are refused', () => {
     const w = { ...widgetBlock('lifeTasks', A), props: { areaId: 5, filter: 'constructor', limit: -1, collapsed: 'x' } };
     expect(checkPage([w])[0].props).toEqual({ areaId: '', filter: 'all', limit: 10, collapsed: false });

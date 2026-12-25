@@ -2,8 +2,9 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const act$ = vi.hoisted(() => ({ complete: vi.fn(), update: vi.fn(), create: vi.fn(), habit: vi.fn(), toast: { success: vi.fn(), error: vi.fn() } }));
-vi.mock('@/app/actions/tasks', () => ({ completeTaskAction: act$.complete, updateTaskAction: act$.update, createTaskAction: act$.create }));
+const act$ = vi.hoisted(() => ({ complete: vi.fn(), update: vi.fn(), create: vi.fn(), move: vi.fn(), project: vi.fn(), habit: vi.fn(), toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock('@/app/actions/tasks', () => ({ completeTaskAction: act$.complete, updateTaskAction: act$.update, createTaskAction: act$.create, moveTaskAction: act$.move }));
+vi.mock('@/app/actions/projects', () => ({ updateProjectAction: act$.project }));
 vi.mock('@/app/actions/habits', () => ({ setHabitDayAction: act$.habit }));
 vi.mock('@/app/actions/goals', () => ({ createGoalAction: vi.fn() }));
 vi.mock('@/app/actions/order', () => ({ saveOrderAction: vi.fn() }));
@@ -32,7 +33,7 @@ beforeEach(() => {
   };
   vi.stubGlobal('fetch', vi.fn(async () => { calls++; return { json: async () => ({ ok: true, data: structuredClone(server) }) }; }));
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
-  for (const f of [act$.complete, act$.update, act$.habit]) f.mockReset().mockResolvedValue({ ok: true, data: {} });
+  for (const f of [act$.complete, act$.update, act$.habit, act$.move, act$.project]) f.mockReset().mockResolvedValue({ ok: true, data: {} });
   act$.create.mockReset().mockResolvedValue({ ok: true, data: { id: 'new' } });
   act$.toast.success.mockReset(); act$.toast.error.mockReset();
 });
@@ -127,4 +128,76 @@ it('folding is a setting, and long lists come in parts', async () => {
   expect(screen.getAllByRole('checkbox')).toHaveLength(20);
   fireEvent.click(screen.getByRole('button', { name: /^Tasks/, expanded: true }));
   expect(onSettings).toHaveBeenCalledWith({ collapsed: true });
+});
+
+describe('the board view', () => {
+  const column = (key: string) => document.querySelector<HTMLElement>(`[data-column="${key}"]`)!;
+  const cards = (key: string) => [...column(key).querySelectorAll('[data-card]')].map((c) => c.getAttribute('data-card'));
+  const moveTo = async (title: string, label: string) => { fireEvent.click(screen.getByRole('button', { name: `Move ${title} to` })); fireEvent.click(await screen.findByRole('menuitem', { name: label })); };
+  const undo = () => act(async () => { act$.toast.success.mock.calls.at(-1)![1].action.onClick(); });
+  const project = (id: string, status = 'active') => ({ id, goal_id: 'g', title: id, emoji: null, status, pct: 40, open: 2 });
+
+  it('list is the default; the switch is a setting of the block, and only Tasks and Projects have it', async () => {
+    const onSettings = vi.fn();
+    show(<><W type="lifeTasks" onSettings={onSettings} /><W type="lifeHabits" /></>);
+    expect((await screen.findByRole('button', { name: 'List' })).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getAllByRole('button', { name: 'Board' })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Board' }));
+    expect(onSettings).toHaveBeenCalledWith({ view: 'board' });
+  });
+  it('a column per status, the widget’s own filter and limit, and a count of the rest', async () => {
+    server.tasks = { ok: true, data: [...Array.from({ length: 8 }, (_, i) => task(`T${i}`, { sort_order: i, due_date: TODAY })), task('Doing', { status: 'doing', due_date: TODAY }), task('Later', { due_date: '2027-01-01' })] };
+    show(<W type="lifeTasks" over={{ view: 'board', filter: 'today', limit: 5 }} />);
+    await screen.findByText('Doing');
+    expect([...document.querySelectorAll('[data-column]')].map((c) => c.getAttribute('data-column'))).toEqual(['todo', 'doing', 'review', 'done']);
+    expect(cards('todo')).toEqual(['T0', 'T1', 'T2', 'T3', 'T4']); expect(cards('doing')).toEqual(['Doing']);
+    expect(screen.queryByText('Later')).toBeNull();
+    fireEvent.click(within(column('todo')).getByRole('button', { name: '+3 more' }));
+    expect(cards('todo')).toHaveLength(8);
+  });
+  it('“Move to” changes the status through the task functions, and Undo sends it back', async () => {
+    show(<W type="lifeTasks" over={{ view: 'board' }} />);
+    await screen.findByText('Write'); await moveTo('Write', 'In progress');
+    expect(cards('doing')).toEqual(['Write']);
+    await waitFor(() => expect(act$.move).toHaveBeenCalledWith('Write', 'doing', undefined, { quiet: true }));
+    await waitFor(() => expect(act$.toast.success).toHaveBeenCalled()); await undo();
+    expect(act$.move).toHaveBeenLastCalledWith('Write', 'todo', 0, { quiet: true });
+  });
+  it('to Done finishes the task (so a linked habit follows), and it can be moved out again', async () => {
+    show(<W type="lifeTasks" over={{ view: 'board' }} />);
+    await screen.findByText('Write'); server.tasks = { ok: true, data: [] };
+    await moveTo('Write', 'Done');
+    await waitFor(() => expect(act$.complete).toHaveBeenCalledWith('Write', { quiet: true })); expect(act$.move).not.toHaveBeenCalled();
+    await waitFor(() => expect(cards('done')).toEqual(['Write']));
+    await moveTo('Write', 'In review');
+    expect(cards('review')).toEqual(['Write']);
+    await waitFor(() => expect(act$.move).toHaveBeenCalledWith('Write', 'review', undefined, { quiet: true }));
+  });
+  it('a refused move goes back', async () => {
+    act$.move.mockResolvedValue({ ok: false, error: 'No.' });
+    show(<W type="lifeTasks" over={{ view: 'board' }} />);
+    await screen.findByText('Write'); await moveTo('Write', 'In progress');
+    await waitFor(() => expect(act$.toast.error).toHaveBeenCalledWith('No.')); expect(cards('todo')).toContain('Write');
+  });
+  it('projects: asks before completing or dropping one, not before pausing; a moved one stays in view', async () => {
+    server.projects = { ok: true, data: [project('Site'), project('Old', 'paused')] };
+    show(<W type="lifeProjects" over={{ view: 'board' }} />);
+    await screen.findByText('Site');
+    expect(cards('paused')).toEqual([]); expect(within(column('paused')).getByText('1 hidden by “Active”')).toBeTruthy();
+    for (const [label, ask, yes, status] of [['Done', /Complete “Site”/, 'Complete project', 'done'], ['Dropped', /Drop “Site”/, 'Drop project', 'dropped']] as const) {
+      act$.project.mockClear();
+      await moveTo('Site', label);
+      const dialog = await screen.findByRole('dialog', { name: ask });
+      expect(dialog.textContent).toMatch(/2 open tasks stay open/); expect(act$.project).not.toHaveBeenCalled();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull()); expect(act$.project).not.toHaveBeenCalled(); expect(cards('active')).toEqual(['Site']);
+      await moveTo('Site', label);
+      fireEvent.click(await screen.findByRole('button', { name: yes }));
+      await waitFor(() => expect(act$.project).toHaveBeenCalledWith('Site', { status }, { quiet: true }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull()); await waitFor(() => expect(cards('active')).toEqual(['Site'])); // the test server still says active
+    }
+    await moveTo('Site', 'Paused');
+    await waitFor(() => expect(act$.project).toHaveBeenLastCalledWith('Site', { status: 'paused' }, { quiet: true }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
 });

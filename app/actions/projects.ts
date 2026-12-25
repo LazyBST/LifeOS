@@ -24,11 +24,13 @@ export async function createProjectAction(input: ProjectInput): Promise<ActionRe
 export async function updateProjectAction(
   id: string,
   patch: ProjectPatch,
+  /** quiet: the caller shows the change itself, so the page is not drawn again on the server */
+  opts?: { quiet?: boolean },
 ): Promise<ActionResult<Project>> {
   return run(async () => {
     await requireUser();
     const project = await updateProject(id, patch);
-    revalidatePath('/', 'layout');
+    if (!opts?.quiet) revalidatePath('/', 'layout');
     return project;
   });
 }

@@ -21,7 +21,7 @@ export function duplicate(editor: AnyEditor, id: string) {
 function widgetSpec<T extends WidgetType>(type: T) {
   const d = WIDGETS[type];
   return createReactBlockSpec(
-    { type, propSchema: { areaId: { default: '' }, filter: { default: d.filter }, limit: { default: d.limit }, collapsed: { default: d.collapsed }, backgroundColor: defaultProps.backgroundColor }, content: 'none' },
+    { type, propSchema: { areaId: { default: '' }, filter: { default: d.filter }, limit: { default: d.limit }, collapsed: { default: d.collapsed }, backgroundColor: defaultProps.backgroundColor, ...(d.views ? { view: { default: 'list' } } : {}) }, content: 'none' },
     {
       render: ({ block, editor }) => (
         <div data-widget={type} contentEditable={false} className="my-1 w-full min-w-0 cursor-default">
