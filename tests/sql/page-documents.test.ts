@@ -76,6 +76,14 @@ describe('earlier versions', () => {
     for (let i = 5; i < 60; i++) await save(i, [p(`r${i}`)], 'restore');
     expect(await listVersions('area', area)).toHaveLength(50);
   });
+  it('colours are stored, and an earlier version brings its own back', async () => {
+    await openPage('area', area);
+    const page = (backgroundColor: string) => [{ ...widgetBlock('lifeGoals', area, { backgroundColor }) }, { ...p('note'), props: { backgroundColor } }];
+    await save(1, page('blue')); await save(2, page('pink'), 'reset');
+    const colours = (l?: PageBlock[]) => l?.map((b) => b.props?.backgroundColor);
+    expect(colours((await getPage('area', area))?.content)).toEqual(['pink', 'pink']);
+    expect(colours(await getVersion('area', area, (await listVersions('area', area))[0].id))).toEqual(['blue', 'blue']);
+  });
   it('the version not chosen in a clash is kept too', async () => {
     await openPage('area', area); await keepAside('area', area, 1, [p('laptop')]);
     const [v] = await listVersions('area', area);

@@ -242,7 +242,7 @@ function Board({ settings }: BodyProps) {
     io.observe(ref.current);
     return () => io.disconnect();
   }, []);
-  return <div ref={ref} className="min-h-24 [--sticky-bg:var(--card)]">{near ? <TaskViews base={base} scope={`area:${settings.areaId}`} /> : <Loading />}</div>;
+  return <div ref={ref} className="min-h-24 [--sticky-bg:var(--tint,var(--card))]">{near ? <TaskViews base={base} scope={`area:${settings.areaId}`} /> : <Loading />}</div>;
 }
 
 const BODY: Record<WidgetType, ComponentType<BodyProps>> = { lifeNext: Next, lifeGoals: Goals, lifeProjects: Projects, lifeTasks: Tasks, lifeHabits: Habits, lifeOverdue: Overdue, lifeProgress: Progress, lifeBoard: Board };

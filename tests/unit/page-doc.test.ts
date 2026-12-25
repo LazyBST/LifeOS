@@ -26,6 +26,12 @@ describe('checking a page', () => {
     expect(out).toEqual({ ...w });
     expect(JSON.stringify(out)).not.toMatch(/secret|copy/);
   });
+  it('a colour is kept; an unknown one falls back; an older page without one is stored just as it was', () => {
+    const w = (over: object) => checkPage([{ ...widgetBlock('lifeTasks', A), props: { ...widgetBlock('lifeTasks', A).props, ...over } }])[0].props;
+    expect(w({ backgroundColor: 'blue' })).toMatchObject({ backgroundColor: 'blue' });
+    expect(w({ backgroundColor: 'url(x)' })).toMatchObject({ backgroundColor: 'default' });
+    expect(w({})).not.toHaveProperty('backgroundColor');
+  });
   it('bad settings fall back; bad shapes are refused', () => {
     const w = { ...widgetBlock('lifeTasks', A), props: { areaId: 5, filter: 'constructor', limit: -1, collapsed: 'x' } };
     expect(checkPage([w])[0].props).toEqual({ areaId: '', filter: 'all', limit: 10, collapsed: false });

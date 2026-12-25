@@ -1,8 +1,9 @@
 'use client';
 import { Component, useState, type ReactNode } from 'react';
+import { COLORS_DARK_MODE_DEFAULT, COLORS_DEFAULT } from '@blocknote/core';
 import { ChevronRight, MoreHorizontal } from 'lucide-react';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { LIMITS, WIDGETS, type WidgetSettings, type WidgetType } from '@/lib/page/doc';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { COLOURS, LIMITS, WIDGETS, type WidgetSettings, type WidgetType } from '@/lib/page/doc';
 
 export type WidgetActions = { up: () => void; down: () => void; duplicate: () => void; remove: () => void };
 
@@ -33,6 +34,13 @@ export function More({ total, shown, onMore }: { total: number; shown: number; o
   return <button type="button" onClick={onMore} className="mt-1 rounded-md px-1.5 py-1 text-sm text-muted-foreground hover:bg-muted hover:text-foreground">Show more ({total - shown})</button>;
 }
 
+const colourName = (c: string) => (c === 'gray' ? 'Grey' : c[0].toUpperCase() + c.slice(1));
+/** Each colour as it will look in the theme that is on now. */
+function Swatch({ colour }: { colour: string }) {
+  const set = document.documentElement.classList.contains('dark') ? COLORS_DARK_MODE_DEFAULT : COLORS_DEFAULT;
+  return <span aria-hidden className="size-4 shrink-0 rounded border border-foreground/15" style={{ background: set[colour]?.background }} />;
+}
+
 /** The title line, the fold, and the small menu every widget shares. */
 export function WidgetFrame({ type, settings, onSettings, actions, count, extra, children }: {
   type: WidgetType; settings: WidgetSettings; onSettings: (patch: Partial<WidgetSettings>) => void; actions: WidgetActions; count?: ReactNode; /** shown at the right of the title line */ extra?: ReactNode; children: ReactNode;
@@ -40,7 +48,7 @@ export function WidgetFrame({ type, settings, onSettings, actions, count, extra,
   const def = WIDGETS[type], open = !settings.collapsed;
   const [near, setNear] = useState(false);
   return (
-    <section aria-label={def.title} className="group/widget w-full min-w-0 rounded-xl border border-border/70 px-3 py-2 sm:px-4 sm:py-3">
+    <section aria-label={def.title} data-panel className="group/widget w-full min-w-0 rounded-xl px-3 py-2 transition-colors sm:px-4 sm:py-3">
       <div className="flex min-h-8 items-center gap-1">
         <button type="button" onClick={() => onSettings({ collapsed: open })} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-sm font-medium">
           <ChevronRight className={`size-3.5 shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-90' : ''}`} />
@@ -62,6 +70,12 @@ export function WidgetFrame({ type, settings, onSettings, actions, count, extra,
               <DropdownMenuGroup><DropdownMenuLabel>How many</DropdownMenuLabel>
                 <DropdownMenuRadioGroup value={settings.limit} onValueChange={(v) => onSettings({ limit: Number(v) })}>{LIMITS.map((n) => <DropdownMenuRadioItem key={n} value={n}>{n}</DropdownMenuRadioItem>)}</DropdownMenuRadioGroup>
               </DropdownMenuGroup><DropdownMenuSeparator /></>}
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger><Swatch colour={settings.backgroundColor ?? 'default'} />Colour</DropdownMenuSubTrigger>
+              <DropdownMenuSubContent className="w-40 [@media(pointer:coarse)]:[&_[role^=menuitem]]:py-2">
+                <DropdownMenuRadioGroup value={settings.backgroundColor ?? 'default'} onValueChange={(v) => onSettings({ backgroundColor: String(v) })}>{COLOURS.map((c) => <DropdownMenuRadioItem key={c} value={c}><Swatch colour={c} />{colourName(c)}</DropdownMenuRadioItem>)}</DropdownMenuRadioGroup>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
             <DropdownMenuItem onClick={() => onSettings({ collapsed: open })}>{open ? 'Collapse' : 'Expand'}</DropdownMenuItem>
             <DropdownMenuItem onClick={actions.up}>Move up</DropdownMenuItem>
             <DropdownMenuItem onClick={actions.down}>Move down</DropdownMenuItem>

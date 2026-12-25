@@ -16,6 +16,34 @@
 .life-page [data-content-type='lifeWhy'] { position: relative; }
 .life-page [data-content-type='lifeWhy']::after { position: absolute; left: 2.75rem; top: calc(0.75rem + 7px); font-style: normal; color: var(--muted-foreground); pointer-events: none; }
 .life-page [data-content-type='lifeWhy'] .bn-inline-content { min-width: 1ch; width: 100%; }
+/* ---- block colours ----
+   BlockNote paints the whole row, square and edge to edge. A widget (and "Why") shows the colour as a soft rounded panel
+   instead; a text block keeps BlockNote's own, with softer corners. */
+.life-page .bn-block[data-background-color] { border-radius: 0.5rem; }
+.life-page .bn-block-content[data-background-color] { border-radius: 0.5rem; }
+.life-page .bn-block-content:not([data-content-type^='life'])[data-background-color] { padding-inline: 0.5rem; }
+.life-page .bn-block[data-background-color]:has(> .react-renderer > .bn-block-content[data-content-type^='life']),
+.life-page .bn-block:has(> .bn-block-content[data-content-type^='life'][data-background-color]),
+.life-page .bn-block-content[data-content-type^='life'][data-background-color] { background-color: transparent; }
+/* no colour: plain on the page, with a very light tint while the pointer is on it */
+@media (hover: hover) {
+  .life-page :where([data-widget] > [data-panel]:hover) { background-color: color-mix(in srgb, var(--foreground) 2.5%, transparent); }
+}
+.life-page .bn-block-content[data-background-color='gray'] [data-panel] { --tint: var(--bn-highlight-gray-background); }
+.life-page .bn-block-content[data-background-color='brown'] [data-panel] { --tint: var(--bn-highlight-brown-background); }
+.life-page .bn-block-content[data-background-color='red'] [data-panel] { --tint: var(--bn-highlight-red-background); }
+.life-page .bn-block-content[data-background-color='orange'] [data-panel] { --tint: var(--bn-highlight-orange-background); }
+.life-page .bn-block-content[data-background-color='yellow'] [data-panel] { --tint: var(--bn-highlight-yellow-background); }
+.life-page .bn-block-content[data-background-color='green'] [data-panel] { --tint: var(--bn-highlight-green-background); }
+.life-page .bn-block-content[data-background-color='blue'] [data-panel] { --tint: var(--bn-highlight-blue-background); }
+.life-page .bn-block-content[data-background-color='purple'] [data-panel] { --tint: var(--bn-highlight-purple-background); }
+.life-page .bn-block-content[data-background-color='pink'] [data-panel] { --tint: var(--bn-highlight-pink-background); }
+/* on a colour, the grey labels, bar tracks and outlines are drawn stronger so they stay readable (checked in page-colours.test.ts) */
+.life-page .bn-block-content[data-background-color] [data-panel] { background-color: var(--tint); }
+.life-page .bn-block-content[data-background-color] [data-panel] { --muted-foreground: #4b5260; --muted: color-mix(in srgb, var(--foreground) 11%, transparent); --border: color-mix(in srgb, var(--foreground) 18%, transparent); --input: color-mix(in srgb, var(--foreground) 45%, transparent); --primary: #4f5bc4; }
+.dark .life-page .bn-block-content[data-background-color] [data-panel] { --muted-foreground: #cfcfd6; --primary: #a3abf7; }
+.life-page [data-content-type='lifeWhy'][data-background-color]::after { color: #4b5260; }
+.dark .life-page [data-content-type='lifeWhy'][data-background-color]::after { color: #cfcfd6; }
 /* a widget looks like the rest of the app, whatever the editor says about links, icons and spacing */
 .life-page .bn-editor [data-widget] { font-size: 0.9375rem; line-height: 1.4rem; white-space: normal; user-select: text; }
 .life-page .bn-editor [data-widget] a { color: inherit; text-decoration: none; }

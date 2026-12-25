@@ -87,7 +87,7 @@ export default function PageEditor({ areaId, initial, onChange, onReady, handle 
   const editor = useCreateBlockNote({
     schema: pageSchema, initialContent: start as never, animations: false, extensions: [widgetGuard()],
     tables: { headers: true, splitCells: true, cellBackgroundColor: true, cellTextColor: true },
-    dictionary: { ...en, placeholders: { ...en.placeholders, default: 'Write something, or type “/”', emptyDocument: 'Write something, or type “/”', [WHY]: 'Why does this matter to you?' } },
+    dictionary: { ...en, color_picker: { ...en.color_picker, colors: { ...en.color_picker.colors, default: 'Default', gray: 'Grey' } }, placeholders: { ...en.placeholders, default: 'Write something, or type “/”', emptyDocument: 'Write something, or type “/”', [WHY]: 'Why does this matter to you?' } },
   });
   useEditorChange(() => { if (!quiet.current) onChange(); }, editor);
   useEffect(() => {

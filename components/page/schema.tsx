@@ -1,7 +1,7 @@
 'use client';
 // The blocks a page can hold: BlockNote's own text blocks (no images or files for now), "Why", the LifeOS widgets, and the
 // placeholder for a block this version does not know.
-import { BlockNoteSchema, defaultBlockSpecs, type BlockNoteEditor } from '@blocknote/core';
+import { BlockNoteSchema, defaultBlockSpecs, defaultProps, type BlockNoteEditor } from '@blocknote/core';
 import { createReactBlockSpec } from '@blocknote/react';
 import { Lightbulb } from 'lucide-react';
 import { PLACEHOLDER, WHY, WIDGETS, type PageBlock, type WidgetSettings, type WidgetType } from '@/lib/page/doc';
@@ -21,7 +21,7 @@ export function duplicate(editor: AnyEditor, id: string) {
 function widgetSpec<T extends WidgetType>(type: T) {
   const d = WIDGETS[type];
   return createReactBlockSpec(
-    { type, propSchema: { areaId: { default: '' }, filter: { default: d.filter }, limit: { default: d.limit }, collapsed: { default: d.collapsed } }, content: 'none' },
+    { type, propSchema: { areaId: { default: '' }, filter: { default: d.filter }, limit: { default: d.limit }, collapsed: { default: d.collapsed }, backgroundColor: defaultProps.backgroundColor }, content: 'none' },
     {
       render: ({ block, editor }) => (
         <div data-widget={type} contentEditable={false} className="my-1 w-full min-w-0 cursor-default">
@@ -42,10 +42,10 @@ function widgetSpec<T extends WidgetType>(type: T) {
 }
 
 const why = createReactBlockSpec(
-  { type: WHY, propSchema: {}, content: 'inline' },
+  { type: WHY, propSchema: { backgroundColor: defaultProps.backgroundColor }, content: 'inline' },
   { render: ({ contentRef }) => (
-    <div className="my-1 flex w-full items-start gap-3 rounded-xl bg-accent/60 px-4 py-3">
-      <span contentEditable={false} className="mt-1 shrink-0 select-none text-accent-foreground/70"><Lightbulb className="size-4" aria-hidden /></span>
+    <div data-panel className="my-1 flex w-full items-start gap-3 rounded-xl bg-accent/60 px-4 py-3">
+      <span contentEditable={false} className="mt-1 shrink-0 select-none text-muted-foreground"><Lightbulb className="size-4" aria-hidden /></span>
       <div ref={contentRef} className="min-w-0 flex-1 text-base" />
     </div>
   ) },

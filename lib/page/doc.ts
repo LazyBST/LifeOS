@@ -29,7 +29,11 @@ export const WIDGETS: Record<WidgetType, WidgetDef> = {
 export const isWidget = (type: string): type is WidgetType => Object.hasOwn(WIDGETS, type);
 export const LIMITS = [5, 10, 20, 50];
 
-export type WidgetSettings = { areaId: string; filter: string; limit: number; collapsed: boolean };
+/** BlockNote's own block colours (each has a light and a dark version). Stored by name, never as a colour value. */
+export const COLOURS = ['default', 'gray', 'brown', 'red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink'] as const;
+export type Colour = (typeof COLOURS)[number];
+
+export type WidgetSettings = { areaId: string; filter: string; limit: number; collapsed: boolean; /** absent on pages saved before colours existed */ backgroundColor?: string };
 export function widgetBlock(type: WidgetType, areaId: string, over: Partial<WidgetSettings> = {}): PageBlock {
   const d = WIDGETS[type];
   return { id: crypto.randomUUID(), type, props: { areaId, filter: d.filter, limit: d.limit, collapsed: d.collapsed, ...over }, children: [] };
@@ -125,6 +129,8 @@ export function checkPage(input: unknown): PageBlock[] {
         filter: typeof p.filter === 'string' && (d.filters ? Object.hasOwn(d.filters, p.filter) : p.filter === '') ? p.filter : d.filter,
         limit: typeof p.limit === 'number' && Number.isInteger(p.limit) && p.limit > 0 && p.limit <= 500 ? p.limit : d.limit,
         collapsed: typeof p.collapsed === 'boolean' ? p.collapsed : d.collapsed,
+        // kept only when the page has it, so an older page is stored just as it was
+        ...(p.backgroundColor === undefined ? {} : { backgroundColor: COLOURS.includes(p.backgroundColor as Colour) ? p.backgroundColor : 'default' }),
       } };
     });
   };
