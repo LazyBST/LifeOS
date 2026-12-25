@@ -4,7 +4,7 @@ import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { checkinHabitAction, setHabitDayAction } from '@/app/actions/habits';
-import { neverMissTwice } from '@/lib/domain/habit-focus';
+import { missedWhen, neverMissTwice } from '@/lib/domain/habit-focus';
 import { FocusStar } from './FocusStar';
 import { MARK_LABEL, nextMark, type DayMark } from '@/lib/domain/habit-state';
 
@@ -13,7 +13,7 @@ export type HabitRowData = {
   id: string; name: string; emoji: string | null; kind: 'boolean' | 'count'; target: number; unit: string | null;
   value: number; done: boolean; streak: number; longest: number; schedule: string; week: WeekDay[]; today: string; start?: string | null; end?: string | null;
   /** a focus habit: starred, with its best streak in view */
-  focus?: boolean; /** it was due yesterday and neither done nor skipped */ missedYesterday?: boolean;
+  focus?: boolean; /** its last scheduled day, when that was missed */ missedOn?: string | null;
 };
 
 const SHORT = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -39,9 +39,10 @@ export function HabitRow({ h, onUnlink, onEdit, onArchive }: { h: HabitRowData; 
 
   const markOfDay = (d?: WeekDay): DayMark => (d?.done ? 'done' : d?.missed ? 'missed' : d?.skipped ? 'skipped' : 'none');
   const todayMark = markOfDay(week.find((d) => d.date === h.today));
-  // worked out from the row itself, so the warning goes the moment you tick today (or correct yesterday)
-  const yesterdayMark = markOfDay(week[week.length - 2]);
-  const warn = neverMissTwice({ focus: !!h.focus, missedYesterday: !!h.missedYesterday && yesterdayMark !== 'done' && yesterdayMark !== 'skipped', dueToday: !!week.find((d) => d.date === h.today)?.due, doneToday: todayMark === 'done', skippedToday: todayMark === 'skipped' });
+  // worked out from the row itself, so the warning goes the moment you tick today (or correct the missed day)
+  const missedMark = markOfDay(week.find((d) => d.date === h.missedOn));
+  const missedOn = missedMark === 'done' || missedMark === 'skipped' ? null : h.missedOn ?? null;
+  const warn = neverMissTwice({ focus: !!h.focus, missedOn, dueToday: !!week.find((d) => d.date === h.today)?.due, doneToday: todayMark === 'done', skippedToday: todayMark === 'skipped' });
   const doneCount = week.filter((d) => d.due && d.done).length;
   const dueCount = week.filter((d) => d.due && !d.skipped).length;
 
@@ -111,7 +112,7 @@ export function HabitRow({ h, onUnlink, onEdit, onArchive }: { h: HabitRowData; 
         <span className={`${h.focus ? '' : 'w-9 '}shrink-0 text-right text-xs font-semibold tabular-nums text-amber-600 dark:text-amber-400`} title={`Current streak (longest ${h.longest})`}>🔥{h.streak}{h.focus && <span className="ml-1 font-normal text-muted-foreground">best {h.longest}</span>}</span>
         <button type="button" onClick={() => setOpen((o) => !o)} aria-label="Details" aria-expanded={open} className="shrink-0 rounded px-1 text-muted-foreground hover:bg-muted">⋯</button>
       </div>
-      {warn && <p className="mt-1 pl-8 text-xs font-medium text-orange-700 dark:text-orange-300">Missed yesterday. Never miss twice.</p>}
+      {warn && missedOn && <p className="mt-1 pl-8 text-xs font-medium text-orange-700 dark:text-orange-300">Missed {missedWhen(missedOn, h.today)}. Never miss twice.</p>}
       {open && (
         <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-border/60 pt-1.5 text-xs text-muted-foreground">
           <span>{h.schedule}</span>

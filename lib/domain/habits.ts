@@ -3,7 +3,7 @@ import { admin } from '@/lib/supabase/admin';
 import { areaByName } from './areas';
 import { addDays, istDate, istParts } from '@/lib/time';
 import { habitStreak } from './progress';
-import { bySortOrder, missedDay, moveToPosition, neverMissTwice, reorderWithin } from './habit-focus';
+import { bySortOrder, lastMissed, moveToPosition, neverMissTwice, reorderWithin } from './habit-focus';
 import { getOrder } from './order';
 import type { Habit, HabitCheckin, TimeOfDay, UUID } from '@/lib/types/db';
 
@@ -44,9 +44,9 @@ export type HabitStatus = Habit & {
   longest_streak: number;
   is_focus: boolean;
   sort_order: number | null;
-  /** due the day before and neither done nor skipped */
-  missed_yesterday: boolean;
-  /** a focus habit missed yesterday and not done yet: do not miss it twice */
+  /** the last scheduled day before this one, when it was missed (neither done nor skipped); otherwise null */
+  missed_on: string | null;
+  /** a focus habit missed on its last scheduled day and not done yet: do not miss it twice */
   never_miss_twice: boolean;
 };
 
@@ -235,8 +235,7 @@ export async function streakFor(habit: Habit, today = istDate()): Promise<{ curr
 export async function habitStatuses(date = istDate()): Promise<HabitStatus[]> {
   const habits = await listHabits();
   const rows = await checkinsBetween(addDays(date, -365), date);
-  const yesterday = addDays(date, -1);
-  const extras = new Set((await habitDayTimes(yesterday, date)).filter((o) => o.extra).map((o) => `${o.habit_id}|${o.day}`)); // moved here from another day
+  const extras = new Set((await habitDayTimes(addDays(date, -7), date)).filter((o) => o.extra).map((o) => `${o.habit_id}|${o.day}`)); // moved here from another day
   const byHabit = new Map<string, Record<string, number>>();
   for (const r of rows) {
     const m = byHabit.get(r.habit_id) ?? {};
@@ -254,14 +253,14 @@ export async function habitStatuses(date = istDate()): Promise<HabitStatus[]> {
     });
     const due = habitDueOn(h, date) || extras.has(`${h.id}|${date}`);
     const done = value >= Number(h.target_value);
-    const missed_yesterday = missedDay({ date: yesterday, due: habitDueOn(h, yesterday) || extras.has(`${h.id}|${yesterday}`), createdAt: h.created_at, value: checkins[yesterday], target: Number(h.target_value) });
+    const missed_on = lastMissed({ today: date, dueOn: (d) => habitDueOn(h, d) || extras.has(`${h.id}|${d}`), createdAt: h.created_at, checkins, target: Number(h.target_value) });
     const is_focus = h.is_focus ?? false;
     return {
       ...h,
       is_focus,
       sort_order: h.sort_order ?? null,
-      missed_yesterday,
-      never_miss_twice: neverMissTwice({ focus: is_focus, missedYesterday: missed_yesterday, dueToday: due, doneToday: done, skippedToday: value === -2 }),
+      missed_on,
+      never_miss_twice: neverMissTwice({ focus: is_focus, missedOn: missed_on, dueToday: due, doneToday: done, skippedToday: value === -2 }),
       due,
       value: Math.max(0, value),
       done,

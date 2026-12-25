@@ -143,7 +143,7 @@ Example: `habit_checkin({"ref":"Deel"})`
 
 ### `habit_status` (read only)
 
-Today's (or a given date's) habit statuses: due, done, current and best streak, is_focus, sort_order, and never_miss_twice (a focus habit missed yesterday and not done yet today).
+Today's (or a given date's) habit statuses: due, done, current and best streak, is_focus, sort_order, and never_miss_twice (a focus habit whose last scheduled day, missed_on, was missed and that is not done yet today).
 
 | Parameter | Type | Required | Meaning |
 |---|---|---|---|

@@ -7,7 +7,7 @@ import { istInstant } from '@/lib/time';
 import { listAreas } from './areas';
 import { areaColor } from './areas-colors';
 import { checkinsBetween, listHabits, habitDueOn, habitDayTimes } from './habits';
-import { bySortOrder, missedDay, neverMissTwice } from './habit-focus';
+import { bySortOrder, lastMissed, neverMissTwice } from './habit-focus';
 import { habitStreak } from './progress';
 import { minutesOfTime } from './day-layout';
 
@@ -15,7 +15,7 @@ export type EditableEvent = { id: string; summary: string; start: string; end: s
 export type WeekBlock = { id: string; title: string; start: string; end: string; kind: 'event' | 'task' | 'habit'; /** the colour of the area it belongs to */ color?: string; /** the Area's name */ area?: string; done?: boolean; href?: string; event?: EditableEvent; habit?: { id: string; date: string; emoji: string | null; missed: boolean; skipped: boolean; /** a focus habit */ focus?: boolean } };
 export type UntimedItem = { kind: 'task' | 'habit'; color?: string; id: string; title: string; date: string; done: boolean; missed?: boolean; href?: string; emoji?: string | null; skipped?: boolean; /** a focus habit */ focus?: boolean };
 /** A focus habit on one day it is due, for the day view's Focus section. */
-export type FocusItem = { id: string; title: string; emoji: string | null; color?: string; date: string; time: string | null; done: boolean; missed: boolean; skipped: boolean; streak: number; best: number; /** missed yesterday and not done yet today */ warn: boolean };
+export type FocusItem = { id: string; title: string; emoji: string | null; color?: string; date: string; time: string | null; done: boolean; missed: boolean; skipped: boolean; streak: number; best: number; /** its last scheduled day, when that was missed */ missedOn: string | null; /** missed last time and not done yet today */ warn: boolean };
 export type WeekBar = { id: string; title: string; from: string; to: string; kind: 'goal' | 'project'; href: string; color?: string };
 export type WeekData = { weekStart: string; blocks: WeekBlock[]; allDay: { id: string; title: string; date: string; event?: EditableEvent }[]; bars: WeekBar[]; untimed: UntimedItem[]; /** in the saved order, top first */ focus?: FocusItem[]; sync: { error: string | null; okAt: string | null; cached: number } | null };
 
@@ -36,7 +36,7 @@ export async function weekData(weekStart: string): Promise<WeekData> {
   const habitsP = Promise.all([
     listP,
     admin().from('habit_checkins').select('habit_id,checkin_date,value').gte('checkin_date', weekStart).lte('checkin_date', weekEnd),
-    habitDayTimes(addDays(weekStart, -1), weekEnd), // one day before too: was a habit due yesterday?
+    habitDayTimes(addDays(weekStart, -7), weekEnd), // a week before too: when was each habit last due?
   ]);
   habitsP.catch(() => undefined); // read inside the try below; this only keeps an early failure from being reported twice
   const stateP = admin().from('calendar_sync_state').select('last_error,last_ok_at,cached_events').maybeSingle();
@@ -120,12 +120,11 @@ export async function weekData(weekStart: string): Promise<WeekData> {
         const o = override.get(`${h.id}|${date}`), v = checkins[date];
         const done = (v ?? 0) >= target, skipped = v === -2;
         const { current, longest } = habitStreak({ today: date < today ? date : today, daysOfWeek: h.days_of_week, target, checkins });
-        const yesterday = addDays(date, -1);
-        const missedYesterday = missedDay({ date: yesterday, due: dueOn(yesterday), createdAt: h.created_at, value: checkins[yesterday], target });
+        const missedOn = lastMissed({ today: date, dueOn, createdAt: h.created_at, checkins, target });
         focus.push({
           id: h.id, title: h.name, emoji: h.emoji, color: h.area_id ? areaHex.get(h.area_id) : undefined, date, time: (o ? o.start_time : h.start_time)?.slice(0, 5) ?? null,
           done, missed: v === -1, skipped, streak: current, best: longest,
-          warn: date === today && neverMissTwice({ focus: true, missedYesterday, dueToday: true, doneToday: done, skippedToday: skipped }),
+          missedOn, warn: date === today && neverMissTwice({ focus: true, missedOn, dueToday: true, doneToday: done, skippedToday: skipped }),
         });
       }
     }

@@ -8,7 +8,8 @@ import { resolveRef, searchEntities } from '../resolver';
 import { admin } from '@/lib/supabase/admin';
 import { istDate, dueLabel } from '@/lib/time';
 import { habitStatuses } from '@/lib/domain/habits';
-import { bySortOrder } from '@/lib/domain/habit-focus';
+import { MISSED, SKIPPED, markOf } from '@/lib/domain/habit-state';
+import { bySortOrder, missedWhen } from '@/lib/domain/habit-focus';
 import { areaByName, getArea } from '@/lib/domain/areas';
 import { getGoal } from '@/lib/domain/goals';
 import { getProject, listProjects } from '@/lib/domain/projects';
@@ -261,15 +262,15 @@ const getToday: ToolDef<typeof getTodaySchema> = {
 
     const isoDow = new Date(ctx.now.getTime() + 330 * 60_000).getUTCDay();
     const dow = isoDow === 0 ? 7 : isoDow;
-    let checkedIn = new Set<string>();
+    const values = new Map<string, number>(); // today's entry per habit: the count, -1 missed, -2 skipped
     const habitsDue = (habits ?? []).filter((h: { days_of_week: number[] | null }) => !h.days_of_week || h.days_of_week.includes(dow));
     if (habitsDue.length) {
       const { data: checkins } = await admin()
         .from('habit_checkins')
-        .select('habit_id')
+        .select('habit_id,value')
         .eq('checkin_date', today)
         .in('habit_id', habitsDue.map((h: { id: string }) => h.id));
-      checkedIn = new Set((checkins ?? []).map((c: { habit_id: string }) => c.habit_id));
+      for (const c of (checkins ?? []) as { habit_id: string; value: number }[]) values.set(c.habit_id, Number(c.value));
     }
     // focus habits with their streaks; asked for only when there are any
     const focus = (habits ?? []).some((h: { is_focus?: boolean }) => h.is_focus) ? (await habitStatuses(today)).filter((h) => h.is_focus && h.due).sort(bySortOrder) : [];
@@ -281,16 +282,16 @@ const getToday: ToolDef<typeof getTodaySchema> = {
       overdue: overdue.map((t) => ({ id: t.id, title: t.title, due_date: t.due_date })),
       due_today: dueToday.map((t) => ({ id: t.id, title: t.title, due_at: t.due_at })),
       plan: plan ? { plan_md: plan.plan_md, accepted_at: plan.accepted_at } : null,
-      habits_due: habitsDue.map((h: { id: string; name: string; is_focus?: boolean; sort_order?: number }) => ({ id: h.id, name: h.name, done: checkedIn.has(h.id), is_focus: h.is_focus ?? false, sort_order: h.sort_order ?? null })),
-      focus_habits: focus.map((h) => ({ id: h.id, name: h.name, sort_order: h.sort_order, done: h.done, missed: h.missed, skipped: h.skipped, current_streak: h.current_streak, best_streak: h.longest_streak, missed_yesterday: h.missed_yesterday, never_miss_twice: h.never_miss_twice })),
+      habits_due: habitsDue.map((h: { id: string; name: string; target_value: number; is_focus?: boolean; sort_order?: number }) => ({ id: h.id, name: h.name, done: markOf(values.get(h.id), Number(h.target_value)) === 'done', missed: values.get(h.id) === MISSED, skipped: values.get(h.id) === SKIPPED, is_focus: h.is_focus ?? false, sort_order: h.sort_order ?? null })),
+      focus_habits: focus.map((h) => ({ id: h.id, name: h.name, sort_order: h.sort_order, done: h.done, missed: h.missed, skipped: h.skipped, current_streak: h.current_streak, best_streak: h.longest_streak, missed_on: h.missed_on, never_miss_twice: h.never_miss_twice })),
       spend_today: spendToday,
       journal: journal ? { mood: journal.mood, written: !!journal.body_md } : { mood: null, written: false },
     };
 
     const lines = [
       `${overdue.length} overdue, ${dueToday.length} due today.`,
-      habitsDue.length ? `${habitsDue.length - [...checkedIn].length} habit(s) still to check in.` : null,
-      focus.length ? `Focus habits: ${focus.filter((h) => h.done).length} of ${focus.filter((h) => !h.skipped).length} done.${focus.some((h) => h.never_miss_twice) ? ` Missed yesterday, so do not miss twice: ${focus.filter((h) => h.never_miss_twice).map((h) => h.name).join(', ')}.` : ''}` : null,
+      habitsDue.length ? `${summary.habits_due.filter((h: { done: boolean; missed: boolean; skipped: boolean }) => !h.done && !h.missed && !h.skipped).length} habit(s) still to check in.` : null,
+      focus.length ? `Focus habits: ${focus.filter((h) => h.done).length} of ${focus.filter((h) => !h.skipped).length} done.${focus.some((h) => h.never_miss_twice) ? ` Do not miss twice: ${focus.filter((h) => h.never_miss_twice).map((h) => `${h.name} (missed ${missedWhen(h.missed_on!, today)})`).join(', ')}.` : ''}` : null,
       spendToday > 0 ? `Spent so far today: ₹${spendToday.toFixed(2)}.` : null,
       summary.journal.written ? 'Journal written for today.' : "Haven't journaled today.",
     ].filter(Boolean);

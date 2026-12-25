@@ -75,7 +75,7 @@ describe('never miss twice, from real check-ins', () => {
   it('warns for a focus habit missed yesterday, and not for the same habit when it is not focus', async () => {
     db.habits = [habit('a', 1, { is_focus: true }), habit('b', 2)];
     expect(await warned()).toEqual(['a']);
-    expect((await habitStatuses(today)).map((h) => h.missed_yesterday)).toEqual([true, true]);
+    expect((await habitStatuses(today)).map((h) => h.missed_on)).toEqual(['2026-12-24', '2026-12-24']);
     db.habit_checkins = [check('a', today)];
     expect(await warned()).toEqual([]); // done today: saved
     db.habit_checkins = [check('a', '2026-12-24')];
@@ -83,8 +83,10 @@ describe('never miss twice, from real check-ins', () => {
     db.habit_checkins = [check('a', '2026-12-24', -2)];
     expect(await warned()).toEqual([]); // skipped on purpose
   });
-  it('follows the schedule: a day it was not due is not a miss, a day it was moved to is', async () => {
-    db.habits = [habit('a', 1, { is_focus: true, days_of_week: [5] })]; // Fridays; the 25th is one, the 24th is not
+  it('looks at the last scheduled day, including a day it was moved to', async () => {
+    db.habits = [habit('a', 1, { is_focus: true, days_of_week: [1, 3, 5] })]; // Friday the 25th looks back to Wednesday the 23rd
+    expect((await habitStatuses(today))[0]).toMatchObject({ missed_on: '2026-12-23', never_miss_twice: true });
+    db.habit_checkins = [check('a', '2026-12-23')];
     expect(await warned()).toEqual([]);
     db.habit_day_times = [{ id: 'o', habit_id: 'a', day: '2026-12-24', start_time: null, end_time: null, extra: true }];
     expect(await warned()).toEqual(['a']);

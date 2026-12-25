@@ -32,7 +32,7 @@ For each common thing you say, which tools to call and in what order. The full l
 | "This habit no longer has a set time" | `habit_update(ref, clear_times=true)` |
 | "How consistent was I with reading this month?" | `habit_history(ref="reading", from="2026-12-01")` |
 | "Make the gym a focus habit, at the top" | `habit_update(ref="gym", is_focus=true, sort_order=1)` |
-| "How are my focus habits?" | `habit_status(focus_only=true)`; if `never_miss_twice` is true, say that habit first: it was missed yesterday and is not done yet |
+| "How are my focus habits?" | `habit_status(focus_only=true)`; if `never_miss_twice` is true, say that habit first: it was missed the last time it was scheduled (`missed_on`) and is not done yet |
 | "Order my focus habits: meditate, gym, read" | `habit_reorder(habits=["meditate", "gym", "read"])`. Habits not named keep their places |
 | "Bring back the meditation habit" | `habit_unarchive(name="meditation")` |
 | "Attach gym to my fitness goal" | `goal_link_habit(habit_ref="gym", ref="fitness")` |

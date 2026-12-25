@@ -30,11 +30,17 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('a habit row', () => {
   it('a focus habit has a star, its best streak, and a warning that goes as soon as today is ticked', async () => {
-    render(<HabitRow h={row({ focus: true, missedYesterday: true })} />);
+    render(<HabitRow h={row({ focus: true, missedOn: '2026-12-24' })} />);
     expect(screen.getByLabelText('Focus habit')).toBeTruthy();
     expect(screen.getByText('best 9')).toBeTruthy();
     expect(warning()).toBeTruthy();
     await act(async () => { fireEvent.click(screen.getByLabelText(/Gym today/)); });
+    expect(warning()).toBeNull();
+  });
+  it('names the day when the last scheduled one was not yesterday, and correcting that day clears the warning', async () => {
+    render(<HabitRow h={row({ focus: true, missedOn: '2026-12-21', week: row().week.map((d) => ({ ...d, done: false })) })} />);
+    expect(warning()?.textContent).toBe('Missed on Monday. Never miss twice.');
+    await act(async () => { fireEvent.click(screen.getByTitle(/^2026-12-21/)); });
     expect(warning()).toBeNull();
   });
   it('any other habit looks as before, even after a missed day', () => {
@@ -80,8 +86,8 @@ describe('the habit edit screen', () => {
 
 describe('the calendar', () => {
   const day = istDate(), ws = weekStart(day);
-  const f = (id: string, o: Partial<FocusItem> = {}): FocusItem => ({ id, title: id, emoji: null, date: day, time: null, done: false, missed: false, skipped: false, streak: 2, best: 7, warn: false, ...o });
-  const week = (): WeekData => ({ weekStart: ws, blocks: [], allDay: [], bars: [], sync: null, focus: [f('Gym', { warn: true, streak: 0 }), f('Read', { done: true })], untimed: [
+  const f = (id: string, o: Partial<FocusItem> = {}): FocusItem => ({ id, title: id, emoji: null, date: day, time: null, done: false, missed: false, skipped: false, streak: 2, best: 7, missedOn: null, warn: false, ...o });
+  const week = (): WeekData => ({ weekStart: ws, blocks: [], allDay: [], bars: [], sync: null, focus: [f('Gym', { warn: true, missedOn: addDays(day, -1), streak: 0 }), f('Read', { done: true })], untimed: [
     { kind: 'habit', id: 'Gym', title: 'Gym', date: day, done: false, focus: true }, { kind: 'habit', id: 'Floss', title: 'Floss', date: day, done: false }] });
   beforeEach(() => vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => ({ ok: true, data: week() }) }))));
 

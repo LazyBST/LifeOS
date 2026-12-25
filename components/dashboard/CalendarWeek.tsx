@@ -8,6 +8,7 @@ import { nextMark, type DayMark } from '@/lib/domain/habit-state';
 import { completeTaskAction, reopenTaskAction, updateTaskAction } from '@/app/actions/tasks';
 import { undoEventEditAction, updateEventAction } from '@/app/actions/calevents';
 import { FocusStar } from '@/components/habits/FocusStar';
+import { missedWhen } from '@/lib/domain/habit-focus';
 import { HabitOrderList } from '@/components/habits/HabitOrderList';
 import { EventDialog, type DialogTarget } from './EventDialog';
 import type { WeekBlock, WeekData } from '@/lib/domain/calweek';
@@ -461,7 +462,7 @@ export function CalendarWeek({ initial = null }: { initial?: WeekData | null } =
             <div data-warn={f.warn || undefined} className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg border px-2 py-1 text-[13px] ${f.warn ? 'border-orange-400 bg-orange-50 dark:border-orange-500/60 dark:bg-orange-500/10' : 'border-border'} ${f.skipped ? 'opacity-50' : ''}`}>
               <Tick done={f.done} missed={f.missed} skipped={f.skipped} label={`${f.title}, focus: tap to change (done, missed, skipped, clear)`} title={f.done ? 'Done · tap: missed' : f.missed ? 'Missed · tap: skipped' : f.skipped ? 'Skipped · tap: clear' : 'Tap: done'} onClick={() => void cycleHabit(f.id, f.date, f.done ? 'done' : f.missed ? 'missed' : f.skipped ? 'skipped' : 'none')} />
               <button type="button" onClick={(e) => setMenu({ kind: 'habit', id: f.id, title: f.title, date: f.date, done: f.done, missed: f.missed, skipped: f.skipped, href: `/habits#habit-${f.id}`, x: e.clientX, y: e.clientY })} className={`min-w-0 flex-1 truncate text-left font-medium ${f.done ? 'line-through opacity-60' : ''}`}><FocusStar />{f.emoji ? `${f.emoji} ` : ''}{f.title}{f.time && <span className="ml-1.5 text-[11px] font-normal tabular-nums text-muted-foreground">{f.time}</span>}</button>
-              {f.warn && <span className="text-[11px] font-medium text-orange-700 dark:text-orange-300">Missed yesterday. Never miss twice.</span>}
+              {f.warn && f.missedOn && <span className="text-[11px] font-medium text-orange-700 dark:text-orange-300">Missed {missedWhen(f.missedOn, today)}. Never miss twice.</span>}
               <span className="shrink-0 text-xs font-semibold tabular-nums text-amber-600 dark:text-amber-400" title="Current streak and best streak">🔥{f.streak} <span className="font-normal text-muted-foreground">best {f.best}</span></span>
             </div>
           ) }))} />

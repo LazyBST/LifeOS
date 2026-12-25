@@ -21,7 +21,7 @@ import { resolveRanked, type Candidate } from '../rank';
 import { parseDateIST, istInstant, formatDate, istDate } from '@/lib/time';
 import { admin } from '@/lib/supabase/admin';
 import { areaByName } from '@/lib/domain/areas';
-import { bySortOrder } from '@/lib/domain/habit-focus';
+import { bySortOrder, missedWhen } from '@/lib/domain/habit-focus';
 import {
   createReminder, listReminders, cancelReminder,
 } from '@/lib/domain/reminders';
@@ -391,7 +391,7 @@ const habitStatusSchema = z.object({
 
 const habitStatus: ToolDef<typeof habitStatusSchema> = {
   name: 'habit_status',
-  description: "Today's (or a given date's) habit statuses: due, done, current and best streak, is_focus, sort_order, and never_miss_twice (a focus habit missed yesterday and not done yet today).",
+  description: "Today's (or a given date's) habit statuses: due, done, current and best streak, is_focus, sort_order, and never_miss_twice (a focus habit whose last scheduled day, missed_on, was missed and that is not done yet today).",
   schema: habitStatusSchema,
   part: 2,
   handler: async (input, ctx) => {
@@ -409,7 +409,7 @@ const habitStatus: ToolDef<typeof habitStatusSchema> = {
     if (input.focus_only) statuses.sort(bySortOrder);
     const due = statuses.filter((h) => h.due && !h.skipped);
     if (due.length === 0) return { message: `No ${input.focus_only ? 'focus ' : ''}habits due ${dateEcho}.` };
-    const lines = due.map((h) => `${h.name}: ${h.done ? 'done' : 'not yet'} (${h.current_streak}-day streak${h.is_focus ? `, best ${h.longest_streak}${h.never_miss_twice ? ', missed yesterday so do not miss it twice' : ''}` : ''})`);
+    const lines = due.map((h) => `${h.name}: ${h.done ? 'done' : 'not yet'} (${h.current_streak}-day streak${h.is_focus ? `, best ${h.longest_streak}${h.never_miss_twice ? `, missed ${missedWhen(h.missed_on!, date)} so do not miss it twice` : ''}` : ''})`);
     return {
       message: `${dateEcho[0] === dateEcho[0].toUpperCase() ? dateEcho : dateEcho} — ${lines.join(', ')}`,
       cards: due.map((h) => ({

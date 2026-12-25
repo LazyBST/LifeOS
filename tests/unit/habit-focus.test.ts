@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bySortOrder, missedDay, moveToPosition, neverMissTwice, reorderWithin } from '@/lib/domain/habit-focus';
+import { bySortOrder, lastMissed, missedWhen, moveToPosition, neverMissTwice, reorderWithin } from '@/lib/domain/habit-focus';
 
 describe('habit order', () => {
   it('sorts top first; ties go to the older habit, and one without a place goes last', () => {
@@ -23,29 +23,45 @@ describe('habit order', () => {
   });
 });
 
-describe('was yesterday missed?', () => {
-  const day = { date: '2026-12-24', due: true, createdAt: '2026-10-01T00:00:00Z', value: undefined as number | undefined, target: 1 };
-  it('yes when it was due and nothing was done, or it was marked missed, or only part of the target was met', () => {
-    expect(missedDay(day)).toBe(true);
-    expect(missedDay({ ...day, value: -1 })).toBe(true);
-    expect(missedDay({ ...day, value: 0 })).toBe(true); // cleared
-    expect(missedDay({ ...day, value: 5, target: 20 })).toBe(true);
+describe('was the last scheduled day missed?', () => {
+  const weekly = (...days: number[]) => (d: string) => days.includes(((new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7) + 1);
+  // Friday 25 December 2026
+  const o = { today: '2026-12-25', dueOn: () => true, createdAt: '2026-10-01T00:00:00Z', checkins: {} as Record<string, number>, target: 1 };
+  it('for a daily habit that is yesterday: nothing done, marked missed, cleared, or only part of the target', () => {
+    expect(lastMissed(o)).toBe('2026-12-24');
+    expect(lastMissed({ ...o, checkins: { '2026-12-24': -1 } })).toBe('2026-12-24');
+    expect(lastMissed({ ...o, checkins: { '2026-12-24': 0 } })).toBe('2026-12-24');
+    expect(lastMissed({ ...o, target: 20, checkins: { '2026-12-24': 5 } })).toBe('2026-12-24');
+    expect(lastMissed({ ...o, checkins: { '2026-12-24': 1 } })).toBeNull(); // an older miss no longer matters
+    expect(lastMissed({ ...o, checkins: { '2026-12-24': -2 } })).toBeNull(); // skipped on purpose
   });
-  it('no when it was done, skipped on purpose, not due, or the habit did not exist yet (India time)', () => {
-    expect(missedDay({ ...day, value: 1 })).toBe(false);
-    expect(missedDay({ ...day, value: -2 })).toBe(false);
-    expect(missedDay({ ...day, due: false })).toBe(false);
-    expect(missedDay({ ...day, createdAt: '2026-12-24T19:00:00Z' })).toBe(false); // 00:30 on the 25th in India
-    expect(missedDay({ ...day, createdAt: '2026-12-24T17:00:00Z' })).toBe(true); // 22:30 on the 24th
+  it('for other schedules it looks back past the days off', () => {
+    const mwf = { ...o, dueOn: weekly(1, 3, 5) };
+    expect(lastMissed({ ...mwf, today: '2026-12-23' })).toBe('2026-12-21'); // Wednesday looks back to Monday
+    expect(lastMissed({ ...mwf, checkins: { '2026-12-23': 1 } })).toBeNull(); // Friday, Wednesday was done
+    expect(lastMissed({ ...mwf, checkins: { '2026-12-23': -2, '2026-12-21': -1 } })).toBeNull(); // Wednesday was skipped
+    expect(lastMissed({ ...o, dueOn: weekly(5) })).toBe('2026-12-18'); // once a week: last Friday
+  });
+  it('doing it on a day off makes up for the miss before it', () => {
+    expect(lastMissed({ ...o, dueOn: weekly(1, 3, 5), checkins: { '2026-12-24': 1 } })).toBeNull();
+  });
+  it('a day before the habit existed is not a miss (India time)', () => {
+    expect(lastMissed({ ...o, createdAt: '2026-12-24T19:00:00Z' })).toBeNull(); // 00:30 on the 25th in India
+    expect(lastMissed({ ...o, createdAt: '2026-12-24T17:00:00Z' })).toBe('2026-12-24'); // 22:30 on the 24th
+    expect(lastMissed({ ...o, dueOn: () => false })).toBeNull();
+  });
+  it('says when in words', () => {
+    expect(missedWhen('2026-12-24', o.today)).toBe('yesterday');
+    expect(missedWhen('2026-12-21', o.today)).toBe('on Monday');
   });
 });
 
 describe('never miss twice', () => {
-  const o = { focus: true, missedYesterday: true, dueToday: true, doneToday: false, skippedToday: false };
-  it('warns only for a focus habit missed yesterday that is due today and not done yet', () => {
+  const o = { focus: true, missedOn: '2026-12-21' as string | null, dueToday: true, doneToday: false, skippedToday: false };
+  it('warns only for a focus habit missed last time that is due today and not done yet', () => {
     expect(neverMissTwice(o)).toBe(true);
     expect(neverMissTwice({ ...o, focus: false })).toBe(false);
-    expect(neverMissTwice({ ...o, missedYesterday: false })).toBe(false);
+    expect(neverMissTwice({ ...o, missedOn: null })).toBe(false);
     expect(neverMissTwice({ ...o, doneToday: true })).toBe(false);
     expect(neverMissTwice({ ...o, dueToday: false })).toBe(false);
     expect(neverMissTwice({ ...o, skippedToday: true })).toBe(false);
